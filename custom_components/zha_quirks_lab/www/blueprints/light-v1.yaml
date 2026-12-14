@@ -1,0 +1,76 @@
+blueprint:
+  name: "ZHA Quirks Lab · 感应照明 / Sensor light"
+  description: "有人或开门时开灯，持续无人或关门后延时关灯。可选照度门限。仅管理由这条规则打开的灯。"
+  domain: automation
+  input:
+    source:
+      name: 触发传感器 / Sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              device_class: [motion, occupancy, opening, door, window, garage_door]
+    lamp:
+      name: 灯 / Light
+      selector:
+        entity:
+          filter:
+            - domain: light
+    seconds:
+      name: 关灯延时 / Off delay
+      default: 30
+      selector:
+        number: {min: 1, max: 3600, step: 1, unit_of_measurement: s, mode: box}
+    lux:
+      name: 可选照度传感器 / Optional illuminance
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: illuminance
+    threshold:
+      name: 低于此照度才开灯 / Below
+      default: 50
+      selector:
+        number: {min: 1, max: 10000, step: 1, unit_of_measurement: lx, mode: box}
+mode: single
+max_exceeded: silent
+variables:
+  source_id: !input source
+  lux_id: !input lux
+  limit: !input threshold
+triggers:
+  - trigger: state
+    entity_id: !input source
+    from: "off"
+    to: "on"
+conditions:
+  - condition: state
+    entity_id: !input lamp
+    state: "off"
+  - condition: template
+    value_template: "{{ not lux_id or (is_number(states(lux_id)) and states(lux_id) | float < limit | float) }}"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: !input lamp
+  - repeat:
+      sequence:
+        - wait_template: "{{ is_state(source_id, 'off') }}"
+        - wait_for_trigger:
+            - trigger: state
+              entity_id: !input source
+              from: "off"
+          timeout:
+            seconds: !input seconds
+          continue_on_timeout: true
+      until:
+        - condition: state
+          entity_id: !input source
+          state: "off"
+          for:
+            seconds: !input seconds
+  - action: light.turn_off
+    target:
+      entity_id: !input lamp

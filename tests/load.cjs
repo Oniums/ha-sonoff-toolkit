@@ -6,6 +6,11 @@ module.exports = async function loadCards(page, file = "dashboard.js") {
   );
   await page.route("https://lab.test/**", (route) => {
     const filename = path.basename(new URL(route.request().url()).pathname);
+    if (filename.endsWith(".yaml"))
+      return route.fulfill({
+        path: path.join(dir, "blueprints", filename),
+        contentType: "application/yaml",
+      });
     if (filename.endsWith(".js"))
       return route.fulfill({
         path: path.join(dir, filename),

@@ -1,0 +1,39 @@
+blueprint:
+  name: "ZHA Quirks Lab · 声光提醒 / Siren"
+  description: "传感器从关闭变为开启时启动报警开关。可选布防助手。报警时长、音量沿用设备配置。"
+  domain: automation
+  input:
+    source:
+      name: 触发传感器 / Trigger sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    siren:
+      name: 报警开关 / Siren switch
+      selector:
+        entity:
+          filter:
+            - domain: switch
+    armed:
+      name: 可选布防助手 / Optional arming helper
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: input_boolean
+variables:
+  guard: !input armed
+mode: single
+triggers:
+  - trigger: state
+    entity_id: !input source
+    from: "off"
+    to: "on"
+conditions:
+  - condition: template
+    value_template: "{{ not guard or is_state(guard, 'on') }}"
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: !input siren

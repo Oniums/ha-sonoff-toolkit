@@ -1,10 +1,11 @@
-import { chinese, deviceLabel, ieee, uniqueId } from "./identity.js";
+import { showScenes, isButton } from "./scenes.js";
+import { chinese, deviceLabel, ieee, uniqueId, transport } from "./identity.js";
 const style = `
 :host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--primary-color,#087ea3)}
 :host([hidden]),[hidden]{display:none!important}
 *{box-sizing:border-box}
 nav,.actions{display:flex;gap:8px}
-nav button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550;color:var(--accent);border-color:transparent}
+nav button{flex:1;min-width:0;white-space:nowrap;padding-inline:4px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550;color:var(--accent);border-color:transparent}
 button,select,input{min-width:0;max-width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);padding:8px;border-radius:10px;min-height:40px}
 button{cursor:pointer;padding-inline:12px}
 button:hover,button[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
@@ -12,6 +13,8 @@ button:disabled{cursor:default;opacity:.5}
 button.primary{color:white;background:#1768df;border:0}
 button.danger{color:var(--error-color,#c43344)}
 svg{width:18px;height:18px;flex:none}
+@container(max-width:375px){nav{gap:4px}nav button{font-size:12px;gap:4px}nav button svg{height:15px;width:15px}}@container(max-width:318px){nav button{flex-direction:column;white-space:normal}}
+#description{padding:10px 12px;background:color-mix(in srgb,var(--accent) 6%,var(--paper));border-radius:10px}p.review{white-space:pre-line}
 section,label,fieldset,aside{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 section:not(:empty){margin-top:14px}
 label{gap:5px}
@@ -34,7 +37,7 @@ function choices(el, pairs, placeholder) {
 function label(h, e) {
   const d = h.devices?.[h.entities?.[e.entity_id]?.device_id];
   const name = e.attributes.friendly_name || e.entity_id;
-  return [ieee(d) ? uniqueId(h, d) : "", h.areas?.[d?.area_id]?.name, name]
+  return [transport(d) ? uniqueId(h, d) : "", h.areas?.[d?.area_id]?.name, name]
     .filter(Boolean)
     .join(" · ");
 }
@@ -50,7 +53,7 @@ class Links extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = `<style>${style}</style>
- <nav>${["M4 6h4m8 0h4M4 18h4m8 0h4M8 6l8 12M8 18l8-12", "M10 13a5 5 0 0 0 7 .4l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.4l-3 3a5 5 0 0 0 7 7l2-2"].map((path, i) => `<button id="${i ? "binding" : "automation"}" aria-expanded="false" aria-controls="tools"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><path d="${path}"/></svg><span></span></button>`).join("")}</nav>
+ <nav><button id="scenes" aria-expanded="false" aria-controls="tools"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span></span></button>${["M4 6h4m8 0h4M4 18h4m8 0h4M8 6l8 12M8 18l8-12", "M10 13a5 5 0 0 0 7 .4l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.4l-3 3a5 5 0 0 0 7 7l2-2"].map((path, i) => `<button id="${i ? "binding" : "automation"}" aria-expanded="false" aria-controls="tools"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><path d="${path}"/></svg><span></span></button>`).join("")}</nav>
  <section id="tools"></section>`;
     this.$ = (s) => this.shadowRoot.querySelector(s);
     this.box = this.$("section");
@@ -64,7 +67,7 @@ class Links extends HTMLElement {
   update(h, d, left) {
     const allowed = h.user?.is_admin && d;
     const reset =
-      this.device?.id !== d?.id ||
+      this.device !== d ||
       this.h?.language !== h.language ||
       this.h?.connection !== h.connection ||
       !allowed;
@@ -74,6 +77,8 @@ class Links extends HTMLElement {
     this.hidden = !allowed;
     if (reset) {
       this.open(null);
+      this.$("#binding").hidden = !ieee(d);
+      this.$("#scenes span").textContent = this.t("推荐场景", "Scenes");
       this.$("#automation span").textContent = this.t("自动化", "Automation");
       this.$("#binding span").textContent = this.t("设备绑定", "Binding");
     }
@@ -88,8 +93,15 @@ class Links extends HTMLElement {
       b.setAttribute("aria-expanded", String(b.id === mode));
     this.box.replaceChildren();
     if (!mode) return;
-    if (mode === "binding") this.binding();
-    else this.automation();
+    if (mode === "scenes")
+      showScenes(this, { freshId, label }).catch((err) => {
+        if (this.mode === "scenes" && this.$("#feedback")) this.error(err);
+      });
+    else if (mode === "binding" && ieee(this.device)) this.binding();
+    else if (isButton(this.device)) {
+      this.box.innerHTML = `<small>${this.t("请在推荐场景里为按键设置动作。", "Configure button actions under Scenes.")}</small><aside id="related"></aside>`;
+      this.related();
+    } else this.automation();
   }
   valid(run) {
     return (
@@ -111,7 +123,7 @@ class Links extends HTMLElement {
   }
   review(text, button, submit) {
     const run = this.run;
-    const form = this.$("fieldset"),
+    const form = this.$("#params") || this.$("fieldset"),
       box = this.$("#review");
     form.disabled = true;
     this.$("#feedback").textContent = "";
@@ -449,6 +461,11 @@ class Links extends HTMLElement {
         },
       );
     };
+    this.related();
+  }
+  related() {
+    const run = this.run,
+      id = this.device.id;
     this.h
       .callWS({ type: "search/related", item_type: "device", item_id: id })
       .then((result) => {

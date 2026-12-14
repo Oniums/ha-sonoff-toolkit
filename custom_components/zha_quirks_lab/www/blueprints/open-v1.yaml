@@ -1,0 +1,31 @@
+blueprint:
+  name: "ZHA Quirks Lab · 门窗未关提醒 / Left open"
+  description: "门窗持续打开时，在 Home Assistant 通知中心提醒。"
+  domain: automation
+  input:
+    source:
+      name: 门窗传感器 / Contact sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              device_class: [opening, door, window, garage_door]
+    seconds:
+      name: 持续打开 / Open for
+      default: 300
+      selector:
+        number: {min: 1, max: 86400, step: 1, unit_of_measurement: s, mode: box}
+mode: single
+triggers:
+  - trigger: state
+    entity_id: !input source
+    from: "off"
+    to: "on"
+    for:
+      seconds: !input seconds
+actions:
+  - action: persistent_notification.create
+    data:
+      title: 门窗未关 / Left open
+      message: "{{ trigger.to_state.name }} · {{ trigger.entity_id }}"
+      notification_id: "zha_lab_open_{{ trigger.entity_id }}"

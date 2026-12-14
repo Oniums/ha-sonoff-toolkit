@@ -164,7 +164,7 @@ const radar = "zha-lab-snzb06p24-card",
 test("automatic panel, manual visibility, rejoin, duplicate suffixes and offline devices", async (t) => {
   const p = await demo(t),
     list = p.locator("zha-lab-devices");
-  assert.equal(await p.evaluate(() => customCards.length), 3);
+  assert.equal(await p.evaluate(() => customCards.length), 12);
   assert.equal(await list.locator(siren).count(), 2);
   assert.deepEqual(await list.locator(".identity").allTextContents(), [
     "玄关 · #ABCDEF",

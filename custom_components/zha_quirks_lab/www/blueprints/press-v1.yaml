@@ -1,0 +1,17 @@
+blueprint:
+  name: "ZHA Quirks Lab · 按键场景 / Button actions"
+  description: "选择 ZHA 设备提供的按键触发器，再选择要执行的动作。每个按键和手势都可以单独使用此蓝图。"
+  domain: automation
+  input:
+    presses:
+      name: 按键与手势 / Button triggers
+      selector:
+        trigger: {}
+    sequence:
+      name: 执行动作 / Actions
+      selector:
+        action: {}
+mode: queued
+max: 10
+triggers: !input presses
+actions: !input sequence

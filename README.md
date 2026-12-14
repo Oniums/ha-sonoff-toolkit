@@ -1,6 +1,6 @@
 # ZHA Quirks Lab
 
-A personal Home Assistant Marketplace experiment by Oniums. It includes ZHA device handlers and dashboard cards for the **SNZB-06P24 presence sensor** and **SNZB-09P SenseGuard Indoor Siren**. This repository is independently maintained. ZHA continues to own the device and its entities.
+A personal Home Assistant Marketplace experiment by Oniums. It bundles **11 device cards**, **5 automation blueprints**, and custom ZHA handlers for **SNZB-06P24** and **SNZB-09P**. The cards use the devices, entities and triggers already available in Home Assistant. This project is independently maintained.
 
 ## 安装试用
 
@@ -11,23 +11,56 @@ A personal Home Assistant Marketplace experiment by Oniums. It includes ZHA devi
 
 每次发布都通过同一个集成更新。安装更新后按 HA 提示重启。仓库通过链接分发。
 
-## 自动显示设备 · v0.4.0
+## 自动显示设备 · v0.5.0
 
-在 Marketplace 更新后，按提示重启 Home Assistant，再刷新浏览器。打开侧边栏 **ZHA Quirks Lab**，每台已启用的 SNZB-06P24 和 SNZB-09P 都有自己的卡片。继续用 ZHA 配对，新设备会自动出现在这里。没有设备时会显示配对提示。
+在 Marketplace 更新后，按提示重启 Home Assistant，再刷新浏览器。打开侧边栏 **ZHA Quirks Lab**，支持的设备会自动显示，每台设备一张卡片。已经配对的设备无需重新添加。
+
+| 设备 | 型号 | 卡片上可以查看或设置的内容 |
+| --- | --- | --- |
+| 无线按键 | SNZB-01P、SNZB-01M | 最近一次按键事件、时间、按键联动 |
+| 人体移动传感器 | SNZB-03P、SNZB-03PR2、SNZT-03P | 移动状态、变化时间、光照、无人延时 |
+| 门窗传感器 | SNZB-04P、SNZB-04PR2、SNZT-04P | 开关状态、变化时间、防拆状态 |
+| 人体存在传感器 | SNZB-06P | 有人或无人、光照、无人延时 |
+| 人体存在传感器 | SNZB-06P24 | 检测区间、照度、灵敏度和空间学习 |
+| 室内报警器 | SNZB-09P | 报警开关、音色、音量、时长和声光设置 |
+
+本次新增的 9 款卡片直接使用 HA 已有的实体和触发器。电量、光照、防拆、固件、按键事件和可调参数取决于具体设备及已启用的实体。只有 06P24 和 09P 随集成提供专用 Quirk。06P 和 06P24 有各自的卡片。
+
+通过 ZHA 配对的设备按型号识别。SNZT-03P 和 SNZT-04P 也支持识别通过 Matter 接入的设备，前提是 HA 返回匹配的型号或产品名。卡片标注接入方式，Matter 卡片不显示 Zigbee 绑定入口。当前实验集成本身仍依赖 ZHA。
+
+![九款新增设备的自动列表，使用模拟数据](docs/models.png)
 
 想放进已有仪表盘，可在可编辑的视图里选 **编辑 → 添加卡片**，搜索 **ZHA Quirks Lab**，添加一次 **ZHA Quirks Lab · 自动设备 / Auto devices**。只想放某一台时，仍可按型号搜索单张卡片。自动列表会包含全部支持的设备，和单张卡片放在一起会重复显示。
 
-![一台人体存在传感器和两台报警器，使用模拟设备展示自动化和绑定](docs/devices.png)
-
-- **同型号怎么分辨**　卡片显示自定义名称、区域和 Zigbee IEEE 地址末 6 位。尾号相同会自动加长，鼠标停在标识上可查看完整地址。卡片保存的是 HA 设备 ID，改名或换区域不会切到另一台。
+- **同型号怎么分辨**　卡片显示自定义名称、区域和标识。ZHA 使用 Zigbee IEEE 地址末 6 位，Matter 使用 HA 设备 ID 末 6 位。尾号相同会自动加长，鼠标停在标识上可查看完整地址。卡片保存的是 HA 设备 ID，改名或换区域不会切到另一台。
 - **删除或退网**　HA 移除设备或 ZHA 确认退网时，自动列表会移除对应卡片。手动添加的卡片会隐藏，编辑时仍可重新选设备。设备重新加入后会回到自动列表。若 HA 分配了新的设备 ID，原来的单张卡片需要重新选一次。
 - **断电或失联**　卡片会保留。长按退网但协调器没收到离网通知时，也会保留，直到收到通知或在 HA 删除。临时离线不影响仪表盘布局。
 
-### 在卡片上配置联动
+## 在卡片上使用自动化蓝图
 
-管理员打开卡片底部的 **自动化**，选择触发实体、状态变化、执行实体和动作，核对后点 **预览自动化 → 保存并启用**。规则由 Home Assistant 执行，关闭页面后仍然有效。点相关自动化的名字可进入 HA 编辑器，添加条件、停用或删除规则。删除卡片不会删除已有自动化。
+以玄关灯为例，管理员打开 03P 的 **推荐场景 → 感应照明**，选择玄关灯，填入关灯延时，点击 **预览场景**。核对设备尾号、实体和参数后，点 **保存并启用**。想在走廊复用同一套逻辑，打开另一张卡片，换一盏灯和延时时间即可。
 
-- 用 06P24 开灯，选择人体存在传感器、有人、玄关灯、打开。需要无人时关灯，可再建一条无人时关闭的规则。
+| 推荐场景 | 怎么用 |
+| --- | --- |
+| 按键场景 | 在 01P 或 01M 上选择 ZHA 实际提供的按键和手势，控制灯、开关、风扇，或启动场景、脚本。每种手势可以单独保存。 |
+| 感应照明 | 检测到移动、有人或开门时开灯。持续无人或关门满设定时间后关灯，中途再次触发会重新计时。灯原本已开时跳过。可选一个以 lx 为单位的照度传感器和阈值。 |
+| 门窗未关提醒 | 门窗连续打开达到设定时间后，向 HA 通知中心发送提醒。 |
+| 声光提醒 | 用门窗或人体传感器触发 09P，可选一个布防助手。**未选助手时，每次从关闭变为开启都会启动报警器。** 音量和时长沿用设备设置。 |
+| 低电量提醒 | 电量从阈值以上降到阈值以下时，向 HA 通知中心发送提醒。仅在有电量实体时提供。 |
+
+![按键场景、门窗未关提醒和感应照明的参数示例，使用模拟数据](docs/scenes.png)
+
+五个[蓝图文件](custom_components/zha_quirks_lab/www/blueprints)随集成一起安装。第一次确认保存某个场景时，卡片将对应蓝图导入 HA，再创建一条引用它的自动化。之后可在 **设置 → 自动化与场景 → 蓝图** 中复用。卡片不会覆盖同路径的现有文件。导入成功后如果创建规则失败，蓝图仍会保留，可排查原因后重试。
+
+- **预览不会创建规则。** 每次确认都会新建一条自动化。要修改已有规则，打开「自动化」里的关联项，或到 HA 自动化列表编辑。删除卡片不会停用已保存的规则。
+- 只有明暗状态的传感器无法提供数值照度，可选择另一台照度传感器，或保留「不限制」。设备自身的无人延时与蓝图里的关灯延时会叠加。
+- 如果没有可选动作或实体，先检查 HA 设备页、ZHA 按键触发器和实体启用状态。门窗与低电量提醒使用 HA 通知中心，手机推送需要另行配置。
+
+### 手动配置自动化和绑定
+
+在传感器或报警器卡片上，管理员打开底部的 **自动化**，选择触发实体、状态变化、执行实体和动作，核对后点 **预览自动化 → 保存并启用**。规则由 Home Assistant 执行，关闭页面后仍然有效。点相关自动化的名字可进入 HA 编辑器，添加条件、停用或删除规则。删除卡片不会删除已有自动化。
+
+- 用 06P24 开灯，选择人体存在传感器、有人、玄关灯、打开。需要无人时延时关灯，也可以直接使用「感应照明」蓝图。
 - 用门磁触发 09P，在目标报警器卡片选择门磁、打开、这台报警器、打开。**规则生效后，下一次开门会启动报警器。** 需要限定布防时间等条件时，请先在 HA 自动化编辑器里完整配置规则。
 - 快捷表单支持二值传感器的开关变化，以及灯、开关、风扇的开关动作。规则要求状态从关变开或从开变关，避免把设备从不可用恢复当成触发。
 
@@ -86,9 +119,9 @@ An already registered model-specific SNZB-09P handler takes precedence at lab se
 ## 新卡片的结构约束
 
 - 在 `www/dashboard.js` 导入型号模块，用 `shared.js` 的 `register` 注册唯一型号、卡片类型和显示文案。注册后，单卡选择器、侧边栏和自动设备卡共用同一套型号匹配规则。
-- 继承 `DeviceCard`，提供静态 `layout` 中的设备插图 `art`、状态读数 `metrics`、型号操作区 `body` 和局部样式 `css`。公共模板固定显示型号与名称、区域与唯一标识、状态、读数、操作区、自动化和设备绑定。设备名称和实体值通过 `textContent` 填入。
+- 继承 `DeviceCard`，提供静态 `layout` 中的设备插图 `art`、状态读数 `metrics`、型号操作区 `body` 和局部样式 `css`。公共模板固定显示型号与名称、区域与唯一标识、状态、读数、操作区和管理员工具。按型号提供推荐场景，按接入方式显示设备绑定。设备名称和实体值通过 `textContent` 填入。
 - 在 `renderDevice(active)` 中更新控件。实体必须属于选定的 `device_id`，不得按名称或位置猜测。预览、失联、设备移除及操作中断时禁止发出新指令，断开连接时取消倒计时并清理监听。
-- 在 `tests/devices-card.cjs` 中加入相应的模拟设备，检查结构、同型号区分、退网恢复和命令目标。型号特有操作另写浏览器测试。
+- 在 `tests/devices-card.cjs` 或 `tests/scenes-card.cjs` 中加入相应的模拟设备，检查结构、同型号区分、退网恢复和命令目标。型号特有操作另写浏览器测试。
 
 ## Verification and provenance
 
@@ -105,9 +138,15 @@ python -m pip install -r requirements-test.txt
 python -m pytest -q
 ```
 
-
-To exercise both cards, use Node.js 22 with Playwright Core and Chrome installed. Set `CHROME_BIN` to the Chrome executable if it is outside the standard installation path.
+To exercise all dashboard cards, use Node.js 22 with Playwright Core and Chrome installed. Set `CHROME_BIN` to the Chrome executable if it is outside the standard installation path.
 
 ```sh
 node --test tests/*-card.cjs
+```
+
+For a separate offline check, use Python 3.14 and the HA Core 2026.12.2 dependencies in a clean virtual environment. This loads each template through HA, simulates the ZHA button registry and runs the light actions with in-memory states and services.
+
+```sh
+python -m pip install -r requirements-test.txt homeassistant==2026.12.2 aiousbwatcher==1.1.2 serialx==1.15.1 aiohasupervisor==0.11.0 universal-silabs-flasher==1.3.0 ha-silabs-firmware-client==0.4.0 pygbl==1.2.0
+python tests/validate_blueprints.py
 ```

@@ -135,7 +135,7 @@ class DeviceCard extends MembershipElement {
     this.visible(!!this.preview || !this.deviceId || !h.devices || active);
     const label = this.$(".identity");
     label.textContent = active ? identity(h, d) : "";
-    label.title = active ? ieee(d) : "";
+    label.title = active ? ieee(d) || d.id : "";
     const tools = this.$("zha-lab-links");
     tools.update(h, active && !this.preview ? d : null, this.left);
     if (!active || this.preview) {

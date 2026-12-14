@@ -1,5 +1,6 @@
 import { MembershipElement, products } from "./shared.js";
-import { chinese, ieee, model } from "./identity.js";
+import { chinese, transport, model } from "./identity.js";
+import "./sensor-cards.js";
 import "./snzb09p-card.js";
 import "./snzb06p24-card.js";
 const type = "zha-lab-devices";
@@ -43,7 +44,7 @@ class DeviceList extends MembershipElement {
     for (const [id, card] of this.cards) {
       const d = h.devices?.[id];
       if (
-        !ieee(d) ||
+        !transport(d) ||
         d.disabled_by ||
         products.get(model(d)) !== card.localName ||
         this.left.has(id)
@@ -54,7 +55,8 @@ class DeviceList extends MembershipElement {
     }
     for (const d of Object.values(h.devices || {})) {
       const tag = products.get(model(d));
-      if (!tag || !ieee(d) || d.disabled_by || this.left.has(d.id)) continue;
+      if (!tag || !transport(d) || d.disabled_by || this.left.has(d.id))
+        continue;
       let card = this.cards.get(d.id);
       if (!card) {
         card = document.createElement(tag);
@@ -68,8 +70,8 @@ class DeviceList extends MembershipElement {
     const empty = this.shadowRoot.querySelector("p");
     empty.hidden = !!this.cards.size;
     empty.textContent = chinese(h)
-      ? "通过 ZHA 添加支持的设备后，卡片会自动出现在这里。"
-      : "Pair a supported device in ZHA to see it here.";
+      ? "添加支持的 ZHA 或 Matter 设备后，卡片会自动出现在这里。"
+      : "Pair a supported ZHA or Matter device to see it here.";
     this.visible(
       this.cards.size > 0 || this.hasAttribute("panel") || this._preview,
     );
@@ -99,7 +101,7 @@ if (!customElements.get(type)) {
   (window.customCards ??= []).push({
     type,
     name: "ZHA Quirks Lab · 自动设备 / Auto devices",
-    description: "自动显示支持的 ZHA 设备 · Show all supported ZHA devices",
+    description: "自动显示支持的设备 · Show supported ZHA and Matter devices",
     preview: false,
   });
 }

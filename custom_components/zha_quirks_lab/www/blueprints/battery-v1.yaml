@@ -1,0 +1,28 @@
+blueprint:
+  name: "ZHA Quirks Lab · 低电量提醒 / Low battery"
+  description: "电量降至设定百分比以下时在 Home Assistant 通知中心提醒。"
+  domain: automation
+  input:
+    battery:
+      name: 电量 / Battery
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: battery
+    threshold:
+      name: 低于 / Below
+      default: 20
+      selector:
+        number: {min: 1, max: 100, step: 1, unit_of_measurement: "%", mode: box}
+mode: single
+triggers:
+  - trigger: numeric_state
+    entity_id: !input battery
+    below: !input threshold
+actions:
+  - action: persistent_notification.create
+    data:
+      title: 低电量 / Low battery
+      message: "{{ trigger.to_state.name }} · {{ trigger.to_state.state }}% · {{ trigger.entity_id }}"
+      notification_id: "zha_lab_battery_{{ trigger.entity_id }}"
