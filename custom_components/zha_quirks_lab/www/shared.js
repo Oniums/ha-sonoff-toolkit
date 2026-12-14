@@ -7,6 +7,7 @@ import {
   ieee,
 } from "./identity.js";
 import "./links.js";
+import "./manager.js";
 // One subscription per HA connection, including multiple dashboards in the same page.
 const feeds = new WeakMap();
 function watch(connection, listener) {
@@ -79,6 +80,10 @@ header .kicker{display:block;color:var(--muted);letter-spacing:.055em;font-size:
 header h2{margin:0;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
 header .identity{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
 header .identity:empty{display:none}
+header button#manage{display:grid;place-items:center;flex:none;color:var(--muted);min-height:38px;width:34px;margin-inline:-7px -8px;padding:0;border:0;background:none;cursor:pointer;border-radius:18px}
+header button#manage:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
+header button#manage[hidden]{display:none}
+@container(max-width:330px){header.header h2{font-size:15px}header.header .identity{font-size:11px}header.header .status{font-size:11px;gap:4px}}
 header .status[hidden]{display:none}header .status{display:flex;align-items:center;flex:none;gap:8px;color:var(--muted);padding:6px 11px;border-radius:40px;font-size:13px;font-weight:600;background:color-mix(in srgb,currentColor 13%,var(--paper))}
 header .status:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 @container(max-width:365px){header.header{gap:7px}header .status{padding:5px 8px}header .kicker{font-size:10px}}
@@ -86,7 +91,7 @@ header .status:before{content:"";width:8px;height:8px;border-radius:50%;backgrou
 function header(product, art, presence = false) {
   return `<header class="header">${art}
  <div class="device"><small class="kicker">SONOFF · ${product}</small><h2 class="${presence ? "device-title" : "title"}"></h2><span class="identity"></span></div>
- <span role="status" class="status${presence ? " pill" : ""}" ${presence ? 'id="presence"' : ""}></span></header>`;
+ <span role="status" class="status${presence ? " pill" : ""}" ${presence ? 'id="presence"' : ""}></span><button id="manage" type="button" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></header>`;
 }
 
 class DeviceCard extends MembershipElement {
@@ -106,6 +111,24 @@ class DeviceCard extends MembershipElement {
  <zha-lab-links></zha-lab-links>
  </div></ha-card>`;
     this.$ = (s) => this.shadowRoot.querySelector(s);
+    this.$("#manage").onclick = () => {
+      if (!this.canManage() || this.manager?.isConnected) return;
+      this.manager = document.createElement("zha-lab-manager");
+      this.shadowRoot.append(this.manager);
+      this.manager.open(this);
+    };
+  }
+  canManage() {
+    const h = this._hass;
+    return !!(
+      this.isConnected &&
+      !this.preview &&
+      !this.inactive &&
+      h?.user?.is_admin &&
+      h.connection?.connected !== false &&
+      !this.left.has(this.deviceId) &&
+      isDevice(h.devices?.[this.deviceId], this.constructor.product)
+    );
   }
   static getConfigElement() {
     return document.createElement(`${this.type}-editor`);
@@ -136,6 +159,12 @@ class DeviceCard extends MembershipElement {
     const label = this.$(".identity");
     label.textContent = active ? identity(h, d) : "";
     label.title = active ? ieee(d) || d.id : "";
+    const manage = this.$("#manage");
+    manage.hidden = !active || !!this.preview || !h.user?.is_admin;
+    manage.disabled = h.connection?.connected === false;
+    manage.title = chinese(h) ? "设备管理" : "Manage device";
+    manage.setAttribute("aria-label", manage.title);
+    this.manager?.sync();
     const tools = this.$("zha-lab-links");
     tools.update(h, active && !this.preview ? d : null, this.left);
     if (!active || this.preview) {

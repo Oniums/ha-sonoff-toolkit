@@ -11,7 +11,7 @@ A personal Home Assistant Marketplace experiment by Oniums. It bundles **11 devi
 
 每次发布都通过同一个集成更新。安装更新后按 HA 提示重启。仓库通过链接分发。
 
-## 自动显示设备 · v0.5.0
+## 自动显示设备
 
 在 Marketplace 更新后，按提示重启 Home Assistant，再刷新浏览器。打开侧边栏 **ZHA Quirks Lab**，支持的设备会自动显示，每台设备一张卡片。已经配对的设备无需重新添加。
 
@@ -35,6 +35,36 @@ A personal Home Assistant Marketplace experiment by Oniums. It bundles **11 devi
 - **同型号怎么分辨**　卡片显示自定义名称、区域和标识。ZHA 使用 Zigbee IEEE 地址末 6 位，Matter 使用 HA 设备 ID 末 6 位。尾号相同会自动加长，鼠标停在标识上可查看完整地址。卡片保存的是 HA 设备 ID，改名或换区域不会切到另一台。
 - **删除或退网**　HA 移除设备或 ZHA 确认退网时，自动列表会移除对应卡片。手动添加的卡片会隐藏，编辑时仍可重新选设备。设备重新加入后会回到自动列表。若 HA 分配了新的设备 ID，原来的单张卡片需要重新选一次。
 - **断电或失联**　卡片会保留。长按退网但协调器没收到离网通知时，也会保留，直到收到通知或在 HA 删除。临时离线不影响仪表盘布局。
+
+## 在卡片里管理设备 · v0.6.0
+
+管理员点击卡片右上角的 **⋮** 即可打开「设备管理」。侧边栏、自动设备卡和手动添加的单卡都用同一个入口。日常控制、空间学习、推荐场景、自动化和设备绑定仍在原位置。预览卡片和非管理员没有管理入口。
+
+![右上角的设备管理入口，使用模拟设备](docs/entry.png)
+
+**读取 Basic 里的型号**　 打开 06P24 的 **⋮ → 集群**，选中端点 1 的 **Basic · 0x0000 · in**，在属性中选择 **model · 0x0005**，点 **读取属性**。也可以搜索属性名、十进制 ID 或十六进制 ID，例如 `alarm_mask`、`19` 或 `0x0013`。读取不要求先创建 HA 实体。休眠设备请先唤醒。
+
+![在卡片内读取 Basic 属性，使用模拟设备](docs/clusters.png)
+
+| 页面 | 能做什么 |
+| --- | --- |
+| 概览 | 查看型号、固件、供电、IEEE、NWK、RSSI、LQI、上次通信时间、实体及禁用状态。展开「设备签名与 Quirk」可查看 ZHA 的识别结果。 |
+| 活动 | 按设备查询最近 1、24 或 72 小时的 HA 活动。需要 HA 有相应的活动记录。 |
+| 网络 | 查看协调器、路由器和终端的拓扑图。点节点或选择设备，查看它的邻居、信号和路由表。切换节点只改变浏览视角，写属性、发命令和删除仍针对打开面板的那台设备。 |
+| 集群 | 选择端点、集群和方向，查询或写入属性，可选制造商代码。切换到「命令」后选择命令并按提示填写参数。 |
+| 维护 | 重新配置 ZHA 设备、通过路由器允许新设备加入 60 秒、下载本设备的 HA 诊断文件或删除设备。 |
+
+![设备管理概览，使用模拟设备](docs/overview.png)
+![ZHA 网络拓扑和节点选择，使用模拟数据](docs/network.png)
+
+![设备维护入口，使用模拟设备](docs/maintenance.png)
+
+### 使用前需要了解的几点
+
+- **读写范围**　卡片按 ZHA 已知的集群、属性和命令生成列表。设备可能没有实现其中某项，属性也可能只读。读取会直接请求设备。写入后请再次读取，核对实际值。命令可能立即改变设备状态。
+- **信号与网络**　RSSI、LQI 和拓扑来自 ZHA 最近的记录。「刷新」只重新获取记录，不发起全网扫描。连线表示邻居表中的关系，不能用来判断某次通信的实际路径。设备没有上报的数据会显示为「—」或空列表。
+- **维护与删除**　写入、发送命令、重新配置及允许加入前会显示设备和参数。删除和重置类命令还要输入设备标识。请检查关联自动化，删除后可能需要重新配对。关闭面板不会取消已经发出的操作。诊断文件只下载到本机，分享前请检查内容。
+- **Matter 设备**　通过 Matter 接入的 SNZT-03P 和 SNZT-04P 提供概览、活动和维护。可用操作取决于 HA 对该设备的支持，桥接子设备不提供删除入口。Zigbee 集群、网络和绑定仅出现在 ZHA 设备上。
 
 ## 在卡片上使用自动化蓝图
 
@@ -119,7 +149,7 @@ An already registered model-specific SNZB-09P handler takes precedence at lab se
 ## 新卡片的结构约束
 
 - 在 `www/dashboard.js` 导入型号模块，用 `shared.js` 的 `register` 注册唯一型号、卡片类型和显示文案。注册后，单卡选择器、侧边栏和自动设备卡共用同一套型号匹配规则。
-- 继承 `DeviceCard`，提供静态 `layout` 中的设备插图 `art`、状态读数 `metrics`、型号操作区 `body` 和局部样式 `css`。公共模板固定显示型号与名称、区域与唯一标识、状态、读数、操作区和管理员工具。按型号提供推荐场景，按接入方式显示设备绑定。设备名称和实体值通过 `textContent` 填入。
+- 继承 `DeviceCard`，提供静态 `layout` 中的设备插图 `art`、状态读数 `metrics`、型号操作区 `body` 和局部样式 `css`。公共模板固定显示型号与名称、区域与唯一标识、状态、读数、操作区和管理员工具。按型号提供推荐场景，按接入方式显示设备绑定。管理入口由公共卡头创建，延迟到用户打开时查询，型号卡片不自行发起网络查询。设备名称和实体值通过 `textContent` 填入。
 - 在 `renderDevice(active)` 中更新控件。实体必须属于选定的 `device_id`，不得按名称或位置猜测。预览、失联、设备移除及操作中断时禁止发出新指令，断开连接时取消倒计时并清理监听。
 - 在 `tests/devices-card.cjs` 或 `tests/scenes-card.cjs` 中加入相应的模拟设备，检查结构、同型号区分、退网恢复和命令目标。型号特有操作另写浏览器测试。
 
@@ -149,4 +179,5 @@ For a separate offline check, use Python 3.14 and the HA Core 2026.12.2 dependen
 ```sh
 python -m pip install -r requirements-test.txt homeassistant==2026.12.2 aiousbwatcher==1.1.2 serialx==1.15.1 aiohasupervisor==0.11.0 universal-silabs-flasher==1.3.0 ha-silabs-firmware-client==0.4.0 pygbl==1.2.0
 python tests/validate_blueprints.py
+python tests/validate_management.py
 ```
