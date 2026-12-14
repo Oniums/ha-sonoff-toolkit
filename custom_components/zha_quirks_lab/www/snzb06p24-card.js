@@ -6,9 +6,8 @@ const product = "SNZB-06P24";
   const type = "zha-lab-snzb06p24-card";
   if (customElements.get(type)) return;
   const css = `
-  :host{display:block;--ink:var(--primary-text-color,#172842);--muted:var(--secondary-text-color,#586d83);--paper:var(--card-background-color,#fff);--blue:var(--primary-color,#2174ed);--cta:#1768df;--green:var(--success-color,#138563);--line:var(--divider-color,#e3eaf2);--wash:color-mix(in srgb,var(--blue) 6%,var(--paper));--mint:color-mix(in srgb,var(--green) 13%,var(--paper));color:var(--ink);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-  *{box-sizing:border-box}[hidden]{display:none!important}
-  .row,.pill,.legend,.legend span,.title,button,.metric,.appliances,footer,.adjust{display:flex;align-items:center;gap:8px}
+  :host{--cta:#1768df;--wash:color-mix(in srgb,var(--blue) 6%,var(--paper));--mint:color-mix(in srgb,var(--green) 13%,var(--paper))}
+  .row,.pill,.legend,.legend span,.title,button,.appliances,footer,.adjust{display:flex;align-items:center;gap:8px}
   .row,footer{justify-content:space-between;flex-wrap:wrap}
 
   h2,h3,p{margin:0}h3{font-size:15px;font-weight:640}
@@ -26,8 +25,6 @@ const product = "SNZB-06P24";
   .pill:before,.legend i{content:"";display:block;width:8px;height:8px;border-radius:50%;background:currentColor}
   .pill[data-state=on]{color:var(--green);background:var(--mint)}
   .pill[data-state=off]{color:var(--blue)}
-  .metrics{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:15px;margin-top:-2px}
-  .metric{gap:6px}.metric svg{color:var(--muted);width:17px;height:17px}.metric b{font-weight:600}
   .zones{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:13px}
   .zone,.legend .enabled{background:color-mix(in srgb,var(--blue) 19%,var(--paper));color:var(--blue)}
   .zone{position:relative;min-height:clamp(45px,13cqi,62px);padding:0;border:none;border-radius:10px}
@@ -42,8 +39,8 @@ const product = "SNZB-06P24";
   .axis{display:flex;justify-content:space-between;margin:5px -4px 0;direction:ltr;font-size:clamp(10px,3.1cqi,12px)}
   .axis span{width:0;display:flex;justify-content:center;white-space:nowrap}.axis span:first-child{justify-content:flex-start}.axis span:last-child{justify-content:flex-end}
   .legend{gap:14px;margin-top:12px;flex-wrap:wrap}.legend span{gap:5px}.legend i{height:11px;width:11px;border-radius:3px}
-  .settings{border-top:1px solid var(--line);padding-top:15px;display:grid;gap:10px}
-  .setting{flex-wrap:nowrap;font-size:13px}.setting label{flex:1}.setting small{display:block;margin-top:2px}
+  .settings{grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line);padding-top:15px;display:grid;gap:10px}
+  .setting{flex-wrap:wrap;font-size:13px}.setting label{flex:1;min-width:92px}.setting small{display:block;margin-top:2px}
   .adjust{gap:3px;border-radius:11px;background:color-mix(in srgb,var(--muted) 7%,var(--paper));padding:2px}
   .adjust button,.adjust input{padding:0;min-height:36px;border:0;text-align:center}
   .adjust button{width:34px;font-size:19px;color:var(--blue)}
@@ -68,7 +65,6 @@ const product = "SNZB-06P24";
   .radar.alert{background:color-mix(in srgb,var(--error-color,#db4545) 8%,var(--paper));color:var(--error-color,#db4545)}
   .radar svg{width:64px;height:64px}
   .sensor{position:relative;filter:drop-shadow(0 3px 2px #21487522)}
-  header .sensor{width:37px;height:45px}
   .track{height:7px;width:100%;background:var(--line);border-radius:20px;overflow:hidden;margin-top:5px}
   .track i{display:block;height:100%;background:var(--blue);border-radius:inherit;transition:width .45s}
   .track.wait i{width:36%;animation:wait 1.6s ease-in-out infinite alternate}
@@ -80,7 +76,8 @@ const product = "SNZB-06P24";
   .count:before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--paper)}.count b{z-index:1}
   [role=alert]{font-size:13px;overflow-wrap:anywhere;color:var(--error-color,#b73336)}
   select{font:inherit;padding:11px;border-radius:10px;border:1px solid var(--line);color:var(--ink);background:var(--paper);max-width:100%;min-width:0}
-  @container (max-width:365px){.setting{flex-wrap:wrap}.setting label{min-width:92px}.adjust button{width:31px}.offer,.prep{padding:14px}.setting .apply{flex:1}.pill{padding:5px 8px}.metrics{gap:7px 12px}}
+  @container (max-width:365px){.adjust button{width:31px}.offer,.prep{padding:14px}.setting .apply{flex:1}.pill{padding:5px 8px}}
+  @container (max-width:280px){.setting label{flex-basis:100%}.adjust{flex:1;justify-content:space-between}.appliances{flex-wrap:wrap}}
   @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
 `;
   const zh = {
@@ -89,10 +86,6 @@ const product = "SNZB-06P24";
     missing: "未找到 ZHA 接入的 SNZB-06P24。",
     device: "设备",
     model: "人体存在传感器",
-    light: "照度",
-    version: "固件",
-    on: "有人",
-    off: "无人",
     unknown: "未知",
     range: "检测区间",
     edit: "点按色块启用或关闭",
@@ -143,10 +136,6 @@ const product = "SNZB-06P24";
     missing: "No ZHA SNZB-06P24 found.",
     device: "Device",
     model: "Presence sensor",
-    light: "Light",
-    version: "Firmware",
-    on: "Occupied",
-    off: "Clear",
     unknown: "Unknown",
     range: "Detection zones",
     edit: "Tap a zone to toggle",
@@ -255,10 +244,6 @@ const product = "SNZB-06P24";
     <circle cx="41" cy="44.5" r="2.6" fill="#94a6be"/>
   </svg>`;
   const paths = {
-    light:
-      "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
-    version:
-      "M7 5h10q2 0 2 2v10q0 2-2 2H7q-2 0-2-2V7q0-2 2-2M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z",
     radar:
       "M22 12a10 10 0 1 1-10-10m6 10a6 6 0 1 1-6-6m0 6 8-8m-6 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
     fan: "M21 10a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 19v3m-5 0h10M12 10C7 3 17 2 14 7zM12 10c9-1 5 8 2 3zM12 10c-4 8-10 0-4 0z",
@@ -271,7 +256,6 @@ const product = "SNZB-06P24";
   const icon = (k) =>
     `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
   const label = (k) => `<span data-label="${k}"></span>`;
-  const readings = `${["light", "version"].map((k) => `<div class="metric">${icon(k)}<small>${label(k)}</small><b id="${k}"></b></div>`).join("")}`;
   const template = `
     <section class="prep" hidden>
       <h3 class="title">${icon("radar")}${label("title")}</h3><p>${label("instructions")}</p>
@@ -316,7 +300,7 @@ const product = "SNZB-06P24";
     static layout = {
       css,
       art: sensor("header"),
-      metrics: readings,
+      readings: ["light"],
       body: template,
       presence: true,
     };
@@ -390,43 +374,14 @@ const product = "SNZB-06P24";
         this.pending = null;
         this.drafts.clear();
         this.deviceId = config.device;
-        this.registry = null;
         this.error = "";
         this.view = "main";
         this.phase = "";
       }
       this.render();
     }
-    set hass(hass) {
-      const prev = this._hass;
-      this._hass = hass;
-      if (
-        prev &&
-        prev.language === hass.language &&
-        prev.devices === hass.devices &&
-        prev.areas === hass.areas &&
-        prev.user === hass.user &&
-        prev.entities === hass.entities &&
-        prev.connection === hass.connection &&
-        this.entries?.every(
-          (e) => prev.states[e.entity_id] === hass.states[e.entity_id],
-        )
-      )
-        return;
-      this.render();
-    }
     collect() {
       const hass = this._hass;
-      if (!this.entries || this.registry !== hass.entities) {
-        this.registry = hass.entities;
-        this.entries = Object.values(this.registry || {}).filter(
-          (e) =>
-            this.deviceId &&
-            e.device_id === this.deviceId &&
-            e.platform === "zha" &&
-            !e.disabled_by,
-        );
-      }
       const states = {};
       if (!this.inactive)
         for (const e of this.entries) {
@@ -570,6 +525,7 @@ const product = "SNZB-06P24";
       form.querySelector("small").textContent =
         `${input.min} – ${input.max} ${unit}`;
       const disabled =
+        this.preview ||
         v === null ||
         !!this.pending ||
         this.view !== "main" ||
@@ -647,19 +603,14 @@ const product = "SNZB-06P24";
             ? t.incomplete
             : "";
       hint.hidden = !hint.textContent;
-      for (const el of this.shadowRoot.querySelectorAll(".pill")) {
-        el.dataset.state = binary(s.presence) ? s.presence.state : "unknown";
-        el.textContent = t[el.dataset.state];
+      for (const el of this.shadowRoot.querySelectorAll(
+        "#presence, #current",
+      )) {
+        this.setPresence(el, s.presence?.state);
         el.hidden = !valid || (session && el.id === "presence");
       }
-      this.$("#light").textContent =
-        numeric(s.light) === null
-          ? "—"
-          : `${numeric(s.light)} ${s.light.attributes.unit_of_measurement || "lx"}`;
-      this.$("#version").textContent = device?.sw_version || "—";
       this.$("zha-lab-links").hidden =
         !main || !active || this.preview || !hass.user?.is_admin;
-      this.$(".metrics").hidden = !valid || !main;
       this.$(".prep").hidden = !valid || this.view !== "prep";
       this.$(".learning").hidden = !valid || !session;
       this.$(".bands").hidden = !valid || this.view === "prep";
@@ -668,7 +619,8 @@ const product = "SNZB-06P24";
       this.$(".finish").hidden =
         !valid || !session || !ended || !!this.waitTimer;
       for (const k of ["open", "begin", "again"])
-        this.$("#" + k).disabled = !this.ready || !!this.pending;
+        this.$("#" + k).disabled =
+          !!this.preview || !this.ready || !!this.pending;
       this.$("#open").textContent = ended ? t.again : t.open;
       const err = this.$("[role=alert]");
       err.textContent = this.error || "";
@@ -700,6 +652,7 @@ const product = "SNZB-06P24";
               ? "hit"
               : "enabled";
         el.disabled =
+          this.preview ||
           !known ||
           !main ||
           !!this.pending ||

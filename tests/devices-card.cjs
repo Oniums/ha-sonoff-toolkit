@@ -347,7 +347,11 @@ test("automatic card retains an open draft, scopes each action and never retarge
     group.preview = true;
   });
   assert.ok(await devices.first().locator("zha-lab-links").isHidden());
-  await devices.first().locator("#alarm").click();
-  await devices.first().locator("#alarm").click();
+  const alarm = devices.first().locator("#alarm");
+  assert.ok(await alarm.isDisabled());
+  await alarm.evaluate((btn) => {
+    btn.click();
+    btn.click();
+  });
   assert.equal(await p.evaluate(() => writes.length), 1);
 });

@@ -1,0 +1,448 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright-core");
+const loadCards = require("./load.cjs");
+
+function setup(models) {
+  const devices = {},
+    entities = {},
+    states = {};
+  window.writes = [];
+  const versions = ["0x00001000", "0x00001004", "0x00002202", "0x00009101"];
+  models.forEach((model, i) => {
+    const id = "sample" + i,
+      platform = model.startsWith("SNZT") ? "matter" : "zha";
+    devices[id] = {
+      id,
+      name: model,
+      model,
+      manufacturer: "SONOFF",
+      sw_version: versions[i] || "1.2.3",
+      identifiers: [
+        [
+          platform,
+          platform === "zha"
+            ? `00:11:22:33:44:5${i % 10}:10:${String(i).padStart(2, "0")}`
+            : "matter_" + id,
+        ],
+      ],
+    };
+    function add(name, key, state, attributes = {}) {
+      const entity_id = name + "_" + i;
+      entities[entity_id] = {
+        entity_id,
+        device_id: id,
+        platform,
+        translation_key: key,
+      };
+      states[entity_id] = {
+        entity_id,
+        state,
+        attributes,
+        last_changed: "2026-12-14T05:28:11Z",
+      };
+    }
+    if (model === "SNZB-09P") {
+      add("switch.active", "alarm_active", "off");
+      add("sensor.cell", null, "100.0", {
+        device_class: "battery",
+        unit_of_measurement: "%",
+      });
+      add("binary_sensor.case", "tamper", "on");
+      add("binary_sensor.supply", "external_power", "off");
+      add("number.duration", "alarm_duration", "4", {
+        min: 1,
+        max: 900,
+        step: 1,
+      });
+      add("select.tone", "alarm_sound_type", "Classic Siren", {
+        options: ["Classic Siren", "Doorbell"],
+      });
+      add("select.volume", "alarm_volume_level", "LOW", {
+        options: ["LOW", "HIGH"],
+      });
+      add("switch.sound", "alarm_sound_enable", "on");
+      add("switch.light", "alarm_light_enable", "on");
+    } else if (model === "SNZB-06P24") {
+      add("binary_sensor.motion", "occupancy", "on", {
+        device_class: "occupancy",
+      });
+      add("sensor.lux", "illuminance", "84", {
+        device_class: "illuminance",
+        unit_of_measurement: "lx",
+      });
+      add("button.learn", "spatial_learning", "unknown");
+      add("sensor.phase", "spatial_learning_ui_state", "idle");
+      add("number.delay", "pir_o_to_u_delay", "15", { min: 15, max: 43199 });
+      add("number.trim", "fine_tune_sensitivity", "0");
+      add("number.offset", "illumination_offset", "0");
+      for (const k of [0, 2, 3, 4, 5, 6, 7])
+        add("switch.zone" + k, `zone_${k}_enable`, "on");
+    } else if (model.includes("01")) {
+      add("event.press", "button", "2026-12-14T05:57:00Z", {
+        device_class: "button",
+        friendly_name: model.endsWith("1P")
+          ? "eWeLink SNZB-01P Button"
+          : "Button 3",
+        event_type: "long_press_start",
+      });
+    } else {
+      const door = model.includes("04");
+      add("binary_sensor.state", null, door ? "off" : "on", {
+        device_class: door ? "door" : "motion",
+      });
+      if (model !== "SNZB-06P")
+        add("sensor.cell", null, "92.0", {
+          device_class: "battery",
+          unit_of_measurement: "%",
+        });
+      if (door)
+        add("binary_sensor.case", "tamper", "off", { device_class: "tamper" });
+      else {
+        add("sensor.ambient", "last_illumination_state", "dark");
+        add("number.delay", "presence_detection_timeout", "30", {
+          min: 5,
+          max: 60,
+          step: 1,
+        });
+      }
+    }
+  });
+  window.h = {
+    devices,
+    entities,
+    states,
+    language: "zh-Hans",
+    user: { is_admin: true },
+    areas: {},
+    callService: async (...args) => writes.push(args),
+    callWS: async (msg) => {
+      if (msg.type === "device_automation/trigger/list") return [];
+      if (msg.type === "zha/device")
+        return {
+          ieee: msg.ieee,
+          device_reg_id: "sample0",
+          model: "SNZB-09P",
+          device_type: "EndDevice",
+          signature: {},
+          neighbors: [],
+        };
+      if (msg.type === "search/related") return {};
+      throw Error(msg.type);
+    },
+  };
+  window.panel = document.createElement("zha-lab-panel");
+  document.body.append(panel);
+  window.refresh = (patch) => {
+    window.h = { ...h, ...patch };
+    panel.hass = h;
+  };
+  refresh({});
+}
+
+const models = [
+  "SNZB-09P",
+  "SNZB-06P24",
+  "SNZB-01P",
+  "SNZB-01M",
+  "SNZB-03P",
+  "SNZB-03PR2",
+  "SNZT-03P",
+  "SNZB-04P",
+  "SNZB-04PR2",
+  "SNZT-04P",
+  "SNZB-06P",
+];
+async function demo(t, count = 4) {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.CHROME_BIN || undefined,
+    chromiumSandbox: process.env.CHROME_SANDBOX === "1",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 1190, height: 950 },
+  });
+  page.setDefaultTimeout(3500);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await loadCards(page);
+  await page.addStyleTag({
+    content:
+      "body{margin:0;background:#f4f7fa;font-family:system-ui}ha-card{border-radius:16px;border:1px solid #dbe5ec}",
+  });
+  await page.evaluate(setup, models.slice(0, count));
+  return page;
+}
+
+async function boxes(page) {
+  // Wait for resize observation and the grid layout it schedules.
+  return page.locator("ha-card").evaluateAll(async (cards) => {
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    return cards.map((c) => c.getBoundingClientRect().toJSON());
+  });
+}
+function checkPacking(items, columns) {
+  const first = items.slice(0, columns);
+  assert.equal(new Set(items.map((b) => b.left)).size, columns);
+  assert.ok(first.every((b) => b.top === first[0].top));
+  const bottoms = new Map();
+  for (const b of items) {
+    if (bottoms.has(b.left)) {
+      const previous = bottoms.get(b.left);
+      assert.ok(previous - Math.min(...bottoms.values()) < 4);
+      assert.ok(b.top - previous >= 15.9 && b.top - previous < 20.1);
+    }
+    bottoms.set(b.left, b.bottom);
+  }
+}
+test("sidebar and dashboard reflow under the shortest card while an alarm draft is open", async (t) => {
+  const p = await demo(t);
+  const size = (width) => p.setViewportSize({ width, height: 900 });
+  await size(1619);
+  checkPacking(await boxes(p), 4);
+  await size(1200);
+  let layout = await boxes(p);
+  checkPacking(layout, 3);
+  assert.equal(layout[3].left, layout[2].left);
+  await size(820);
+  checkPacking(await boxes(p), 2);
+  await p.locator("summary").click();
+  await p.locator("#alarm_duration").fill("24");
+  const expanded = await boxes(p);
+  checkPacking(expanded, 2);
+  await size(370);
+  checkPacking(await boxes(p), 1);
+  await p.evaluate(() => {
+    const list = panel.shadowRoot.querySelector("zha-lab-devices");
+    list.removeAttribute("panel");
+    document.body.append(list);
+    panel.remove();
+  });
+  await size(1200);
+  checkPacking(await boxes(p), 3);
+  assert.equal(await p.locator("#alarm_duration").inputValue(), "24");
+  await p.locator("summary").click();
+  checkPacking(await boxes(p), 3);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+test("all supported models share firmware, icons and visible labels in both languages", async (t) => {
+  const p = await demo(t, models.length);
+  for (const language of ["en", "zh-Hans"]) {
+    await p.evaluate((language) => refresh({ language }), language);
+    const metrics = await p.locator(".metrics").evaluateAll((blocks) =>
+      blocks.map((b) =>
+        Array.from(b.children)
+          .filter((r) => !r.hidden)
+          .map((r) => ({
+            key: r.dataset.metric,
+            path: r.querySelector("svg path").getAttribute("d"),
+            label: r.querySelector(".label").innerText,
+            value: r.querySelector("b").innerText,
+          })),
+      ),
+    );
+    assert.equal(metrics.length, models.length);
+    const icons = new Map();
+    for (const [i, fields] of metrics.entries()) {
+      assert.equal(fields[0].key, "firmware", models[i]);
+      assert.equal(fields[0].label, language === "en" ? "Firmware" : "固件");
+      assert.equal(
+        fields[0].value,
+        ["0x00001000", "0x00001004", "0x00002202", "0x00009101"][i] || "1.2.3",
+      );
+      for (const field of fields) {
+        assert.ok(field.path && field.label && field.value);
+        if (icons.has(field.key))
+          assert.equal(field.path, icons.get(field.key));
+        icons.set(field.key, field.path);
+      }
+    }
+    assert.deepEqual(
+      metrics[0].map((m) => m.key),
+      ["firmware", "battery", "power", "tamper"],
+    );
+    assert.equal(metrics[0][1].value, "100%");
+    assert.equal(metrics[1][1].value, "84 lx");
+    assert.equal(
+      metrics[4].find((m) => m.key === "light").value,
+      language === "en" ? "Dark" : "暗",
+    );
+    assert.equal(icons.size, 5);
+    const badges = await p
+      .locator("header .status")
+      .evaluateAll((els) =>
+        els.map((el) => [
+          el.textContent,
+          el.dataset.state,
+          getComputedStyle(el).color,
+        ]),
+      );
+    assert.deepEqual(badges[1], badges[models.indexOf("SNZB-06P")]);
+    checkPacking(await boxes(p), 3);
+  }
+  assert.equal(await p.locator(".insight b").first().innerText(), "长按");
+  assert.match(await p.locator(".insight b").nth(1).innerText(), /3.*长按/);
+});
+test("firmware fallback cannot borrow an available upgrade, another device, transport or disabled entity", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const devices = { ...h.devices },
+      states = { ...h.states },
+      entities = { ...h.entities };
+    for (const [id, d] of Object.entries(devices))
+      devices[id] = {
+        ...d,
+        sw_version: id === "sample3" ? "0xabc" : "unknown",
+      };
+    function add(id, device, version, config = {}) {
+      const entity_id = "update." + id;
+      entities[entity_id] = {
+        entity_id,
+        device_id: "sample" + device,
+        platform: "zha",
+        ...config,
+      };
+      states[entity_id] = {
+        entity_id,
+        attributes: {
+          device_class: "firmware",
+          installed_version: version,
+          latest_version: "9.9.9",
+        },
+      };
+    }
+    add("other", 1, "1.0.4");
+    add("disabled", 0, "8.8.8", { disabled_by: "user" });
+    add("matter", 0, "7.7.7", { platform: "matter" });
+    add("update", 0, null);
+    add("priority", 3, "1.0.9");
+    refresh({ devices, entities, states });
+  });
+  const versions = p.locator(".metrics #firmware");
+  assert.deepEqual(await versions.allInnerTexts(), [
+    "—",
+    "1.0.4",
+    "—",
+    "0x00000ABC",
+  ]);
+  await p.evaluate(() =>
+    refresh({
+      states: {
+        ...h.states,
+        "update.update": {
+          entity_id: "update.update",
+          attributes: { installed_version: "0Xab34", device_class: "firmware" },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(await versions.allInnerTexts(), [
+    "0x0000AB34",
+    "1.0.4",
+    "—",
+    "0x00000ABC",
+  ]);
+  await p.locator("#manage").first().click();
+  await p.locator("dialog .summary").waitFor();
+  assert.match(await p.locator("dialog:visible").innerText(), /0x0000AB34/);
+});
+
+test("narrow columns, long device names and expanded settings keep all controls inside the card", async (t) => {
+  const p = await demo(t, models.length);
+  const issues = await p.evaluate(async () => {
+    const result = [];
+    const list = panel.shadowRoot.querySelector("zha-lab-devices");
+    const cards = [...list.cards.values()];
+    cards[0].shadowRoot.querySelector("details").open = true;
+    const devices = {
+      ...h.devices,
+      sample2: {
+        ...h.devices.sample2,
+        name_by_user: "HallwayButtonWithAnUnusuallyLongName",
+        sw_version: "Test-VendorBuild_2026.12.14.1.1234567890",
+      },
+    };
+    for (const language of ["en", "zh-Hans"]) {
+      refresh({ language, devices });
+      for (const width of [240, 280, 300, 320, 350, 380, 400, 440, 510, 640]) {
+        for (const card of cards) card.style.width = width + "px";
+        for (const card of cards) {
+          const root = card.shadowRoot;
+          const nav = root.querySelector("zha-lab-links").shadowRoot;
+          for (const node of [
+            ...root.querySelectorAll(
+              "ha-card, header, .body, .metric, .settings, .adjust, .line, .insight, .setting, .status",
+            ),
+            ...nav.querySelectorAll("nav, nav button"),
+          ]) {
+            if (node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+              result.push([
+                language,
+                width,
+                card.localName,
+                node.className || node.localName,
+                node.scrollWidth - node.clientWidth,
+              ]);
+          }
+          const action = nav.querySelector("#automation span");
+          if (action.offsetHeight > 23)
+            result.push([
+              language,
+              width,
+              card.localName,
+              "split automation label",
+            ]);
+        }
+      }
+    }
+    return result;
+  });
+  assert.deepEqual(issues, []);
+});
+
+test("manual cards and the list share live readings, hide admin tools and disable preview commands", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const list = panel.shadowRoot.querySelector("zha-lab-devices");
+    window.manual = document.createElement(list.cards.get("sample0").localName);
+    manual.setConfig({ device: "sample0" });
+    manual.hass = h;
+    document.body.append(manual);
+    const states = {
+      ...h.states,
+      "sensor.cell_0": { ...h.states["sensor.cell_0"], state: "91.0" },
+    };
+    refresh({ states, user: { is_admin: false } });
+    manual.hass = h;
+  });
+  assert.deepEqual(await p.locator("#battery:visible").allInnerTexts(), [
+    "91%",
+    "91%",
+  ]);
+  assert.equal(
+    await p.locator("#manage:visible, zha-lab-links:visible").count(),
+    0,
+  );
+  await p.evaluate(() => {
+    refresh({ user: { is_admin: true } });
+    panel.shadowRoot.querySelector("zha-lab-devices").preview = true;
+    manual.preview = true;
+  });
+  assert.equal(
+    await p.locator("#manage:visible, zha-lab-links:visible").count(),
+    0,
+  );
+  assert.equal(
+    await p
+      .locator(
+        "#alarm:enabled, .setting input:enabled, .zone:enabled, #open:enabled",
+      )
+      .count(),
+    0,
+  );
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});

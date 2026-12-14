@@ -4,23 +4,44 @@ import "./sensor-cards.js";
 import "./snzb09p-card.js";
 import "./snzb06p24-card.js";
 const type = "zha-lab-devices";
+const gap = 16;
+const rowHeight = 4;
 class DeviceList extends MembershipElement {
   cards = new Map();
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = `<style>
  :host{display:block;min-width:0}:host([hidden]),[hidden]{display:none!important}
- main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));align-items:start}
+ main{display:grid;gap:${gap}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
  main>*{min-width:0}
- :host([panel]) main>*:only-child{max-width:490px;width:100%;justify-self:center}
- :host([panel]) main:has(>:nth-child(2):last-child){max-width:940px;margin:auto}
+ :host([panel]) main{margin:auto;max-width:var(--limit)}
+ main.packed{grid-auto-rows:${rowHeight}px;row-gap:0}
  p{color:var(--secondary-text-color,#56667c);text-align:center;padding:28px;line-height:1.7;background:var(--card-background-color,#fff);border-radius:16px}
  </style><main></main><p hidden></p>`;
     this.grid = this.shadowRoot.querySelector("main");
+    // Keep DOM order and focus intact. Resize each span as the card's content
+    // changes so shorter columns can accept the next device immediately.
+    if (window.ResizeObserver) {
+      this.observer = new ResizeObserver((entries) => {
+        for (const { target, contentRect } of entries) {
+          if (target.parentNode !== this.grid || !contentRect.height) continue;
+          const span = Math.ceil((contentRect.height + gap) / rowHeight);
+          target.style.gridRowEnd = "span " + span;
+        }
+        this.grid.classList.add("packed");
+      });
+    }
+  }
+  disconnectedCallback() {
+    this.observer?.disconnect();
+    super.disconnectedCallback();
   }
   setConfig() {}
   getCardSize() {
-    return Math.max(1, this.cards.size * 7);
+    return Math.max(
+      1,
+      Math.ceil(this.grid.offsetHeight / 50) || this.cards.size * 7,
+    );
   }
   getGridOptions() {
     return { columns: "full", rows: "auto" };
@@ -49,6 +70,7 @@ class DeviceList extends MembershipElement {
         products.get(model(d)) !== card.localName ||
         this.left.has(id)
       ) {
+        this.observer?.unobserve(card);
         card.remove();
         this.cards.delete(id);
       }
@@ -66,7 +88,12 @@ class DeviceList extends MembershipElement {
       if (card.preview !== this._preview) card.preview = this._preview;
       card.hass = h;
       if (!card.parentNode) this.grid.append(card);
+      if (this.isConnected) this.observer?.observe(card);
     }
+    this.grid.style.setProperty(
+      "--limit",
+      Math.max(490, this.cards.size * (480 + gap) - gap) + "px",
+    );
     const empty = this.shadowRoot.querySelector("p");
     empty.hidden = !!this.cards.size;
     empty.textContent = chinese(h)
@@ -84,7 +111,7 @@ class LabPanel extends HTMLElement {
     this.attachShadow({ mode: "open" }).innerHTML = `<style>
  :host{display:block;height:100%;overflow:auto;color:var(--primary-text-color);background:var(--primary-background-color)}
  header{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px;background:var(--app-header-background-color,var(--card-background-color));color:var(--app-header-text-color,var(--primary-text-color));font-size:20px}
- zha-lab-devices{margin:auto;max-width:1240px;padding:clamp(10px,2vw,28px)}
+ zha-lab-devices{margin:auto;padding:clamp(10px,2vw,28px)}
  </style><header><ha-menu-button></ha-menu-button>ZHA Quirks Lab</header><zha-lab-devices panel></zha-lab-devices>`;
   }
   set hass(hass) {

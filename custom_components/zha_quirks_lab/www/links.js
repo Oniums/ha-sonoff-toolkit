@@ -4,8 +4,8 @@ const style = `
 :host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--primary-color,#087ea3)}
 :host([hidden]),[hidden]{display:none!important}
 *{box-sizing:border-box}
-nav,.actions{display:flex;gap:8px}
-nav button{flex:1;min-width:0;white-space:nowrap;padding-inline:4px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550;color:var(--accent);border-color:transparent}
+nav,.actions{display:flex;gap:8px}.actions{flex-wrap:wrap}nav:lang(en) #automation{flex:1.35}nav button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+nav button{flex:1;min-width:0;white-space:normal;padding-inline:4px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550;color:var(--accent);border-color:transparent}
 button,select,input{min-width:0;max-width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);padding:8px;border-radius:10px;min-height:40px}
 button{cursor:pointer;padding-inline:12px}
 button:hover,button[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
@@ -13,7 +13,8 @@ button:disabled{cursor:default;opacity:.5}
 button.primary{color:white;background:#1768df;border:0}
 button.danger{color:var(--error-color,#c43344)}
 svg{width:18px;height:18px;flex:none}
-@container(max-width:375px){nav{gap:4px}nav button{font-size:12px;gap:4px}nav button svg{height:15px;width:15px}}@container(max-width:318px){nav button{flex-direction:column;white-space:normal}}
+@container(max-width:375px){nav{gap:4px}nav button{font-size:12px;gap:4px}nav button svg{height:15px;width:15px}}@container(max-width:350px){nav button{flex-direction:column;white-space:normal}}
+@container(max-width:260px){nav:lang(en) button{padding-inline:0;font-size:11px}nav:lang(en) #automation{flex:1.5}}
 #description{padding:10px 12px;background:color-mix(in srgb,var(--accent) 6%,var(--paper));border-radius:10px}p.review{white-space:pre-line}
 section,label,fieldset,aside{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 section:not(:empty){margin-top:14px}

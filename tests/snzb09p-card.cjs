@@ -208,9 +208,25 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
         .locator("ha-card")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
-    assert.ok(
-      await card.locator(".metrics").evaluate((el) => el.offsetHeight < 45),
-      `Expected all readings on one line at ${width}px`,
+    const rows = await card.locator(".metric:visible").evaluateAll((nodes) =>
+      nodes.map((row) => {
+        const [icon, label, value] = row.children;
+        return [
+          row.dataset.metric,
+          !!(
+            icon.clientWidth &&
+            label.offsetWidth &&
+            value.offsetWidth &&
+            value.innerText &&
+            row.scrollWidth <= row.clientWidth + 1
+          ),
+        ];
+      }),
+    );
+    assert.deepEqual(
+      rows,
+      ["firmware", "battery", "power", "tamper"].map((key) => [key, true]),
+      `Visible readings at ${width}px`,
     );
   }
   await page.evaluate(() => {

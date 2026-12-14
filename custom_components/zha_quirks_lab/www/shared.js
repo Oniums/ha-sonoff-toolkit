@@ -8,6 +8,12 @@ import {
 } from "./identity.js";
 import "./links.js";
 import "./manager.js";
+import {
+  deviceEntries,
+  markup,
+  renderReadings,
+  validReadings,
+} from "./readings.js";
 // One subscription per HA connection, including multiple dashboards in the same page.
 const feeds = new WeakMap();
 function watch(connection, listener) {
@@ -70,28 +76,77 @@ class MembershipElement extends HTMLElement {
   }
 }
 const sharedStyle = `
-:host([hidden]){display:none!important}
+:host{display:block;min-width:0;--ink:var(--primary-text-color,#172842);--muted:var(--secondary-text-color,#586d83);--line:var(--divider-color,#e3eaf2);--paper:var(--card-background-color,#fff);--blue:var(--primary-color,#087ea3);--green:var(--success-color,#138563);--alarm:var(--error-color,#c43344);color:var(--ink);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+:host([hidden]),[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.hint{line-height:1.6;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 ha-card:not(:defined){border:1px solid var(--line);border-radius:16px}
 ha-card{display:block;container-type:inline-size;overflow:hidden;background:var(--ha-card-background,var(--paper));color:inherit}
 .body{padding:clamp(14px,5cqi,24px);display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
-header.header{display:flex;align-items:center;gap:12px;flex-wrap:nowrap}
+header.header{margin-inline-end:-8px;display:flex;align-items:center;gap:12px;flex-wrap:nowrap}
 header .device{min-width:0;flex:1}
 header .kicker{display:block;color:var(--muted);letter-spacing:.055em;font-size:11px;font-weight:550;margin-bottom:3px}
 header h2{margin:0;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
 header .identity{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
 header .identity:empty{display:none}
-header button#manage{display:grid;place-items:center;flex:none;color:var(--muted);min-height:38px;width:34px;margin-inline:-7px -8px;padding:0;border:0;background:none;cursor:pointer;border-radius:18px}
+header button#manage{display:grid;place-items:center;flex:none;color:var(--muted);min-height:38px;width:34px;margin-inline-start:-7px;padding:0;border:0;background:none;cursor:pointer;border-radius:18px}
 header button#manage:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
 header button#manage[hidden]{display:none}
 @container(max-width:330px){header.header h2{font-size:15px}header.header .identity{font-size:11px}header.header .status{font-size:11px;gap:4px}}
 header .status[hidden]{display:none}header .status{display:flex;align-items:center;flex:none;gap:8px;color:var(--muted);padding:6px 11px;border-radius:40px;font-size:13px;font-weight:600;background:color-mix(in srgb,currentColor 13%,var(--paper))}
 header .status:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 @container(max-width:365px){header.header{gap:7px}header .status{padding:5px 8px}header .kicker{font-size:10px}}
+header .kicker{overflow-wrap:anywhere}
+@container(max-width:415px){header:lang(en) .kicker{font-size:10px;letter-spacing:.02em}header:lang(en) .status{font-size:12px;padding-inline:8px;gap:5px}header:lang(en) h2{font-size:16px}}
+header.header>svg{width:42px;height:46px;flex:none;display:block;margin-inline:-3px;filter:drop-shadow(0 3px 2px #21487522)}
+header .status{line-height:1.5}
+header .status[data-state=ready],header .status[data-state=on]{color:var(--green)}
+header .status[data-state=active],header .status[data-state=off]{color:var(--blue)}
+header .status[data-state=alarm]{color:var(--alarm)}
+header #manage svg{width:21px;height:21px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;border-bottom:1px solid var(--line);padding-bottom:15px;margin-top:-2px;align-items:start}
+.metrics[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+.metric{display:grid;grid-template-columns:17px max-content minmax(0,1fr);color:var(--muted);align-items:center;gap:6px;min-width:0}
+.metric .label{font-size:12px}
+.metric svg{width:17px;height:17px}
+.metric b{font-size:14px;font-weight:600;overflow-wrap:anywhere;color:var(--ink);min-width:0;line-height:1.5}
+.metric.warning b{color:var(--alarm)}
+@container (min-width:640px){
+ .metrics[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (min-width:293px) and (max-width:455px){
+ .metrics:lang(en) .metric{grid-template-columns:17px minmax(0,1fr);row-gap:3px}
+ .metrics:lang(en) b{grid-column:1/-1}
+}
+@container (max-width:365px){
+ .body{gap:15px}
+ .metrics{gap:9px 10px;padding-bottom:13px}
+ .metric{column-gap:4px}
+ .metric b{font-size:13px}
+ header.header>svg{width:37px;height:42px}
+ header.header h2{font-size:16px}
+}
+@container (min-width:293px) and (max-width:345px){
+ .metrics .metric{grid-template-columns:17px minmax(0,1fr);row-gap:3px}
+ .metrics .metric b{grid-column:1/-1}
+}
+@container (max-width:292px){
+ header.header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+ header .device{grid-column:2}
+ header .status{grid-column:2/-1;grid-row:2;justify-self:start}
+ header button#manage{grid-column:3;grid-row:1}
+ .metrics{grid-template-columns:minmax(0,1fr)}
+}
+@container(max-width:218px){
+ .metrics .metric{grid-template-columns:17px minmax(0,1fr)}
+ .metrics .metric b{grid-column:1/-1}
+}
 `;
 function header(product, art, presence = false) {
   return `<header class="header">${art}
  <div class="device"><small class="kicker">SONOFF · ${product}</small><h2 class="${presence ? "device-title" : "title"}"></h2><span class="identity"></span></div>
- <span role="status" class="status${presence ? " pill" : ""}" ${presence ? 'id="presence"' : ""}></span><button id="manage" type="button" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></header>`;
+ <span role="status" class="status" ${presence ? 'id="presence"' : ""}></span><button id="manage" type="button" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></header>`;
 }
 
 class DeviceCard extends MembershipElement {
@@ -99,14 +154,14 @@ class DeviceCard extends MembershipElement {
     super();
     const {
       product,
-      layout: { css, art, metrics, body, presence },
+      layout: { css, art, body, presence },
     } = this.constructor;
     this.attachShadow({ mode: "open" }).innerHTML =
       `<style>${css}\n${sharedStyle}</style>
  <ha-card><div class="body">
  ${header(product, art, presence)}
  <div class="hint" id="hint" hidden></div>
- <div class="metrics">${metrics}</div>
+ <div class="metrics">${markup}</div>
  ${body}
  <zha-lab-links></zha-lab-links>
  </div></ha-card>`;
@@ -117,6 +172,35 @@ class DeviceCard extends MembershipElement {
       this.shadowRoot.append(this.manager);
       this.manager.open(this);
     };
+  }
+  set hass(h) {
+    const prev = this._hass;
+    this._hass = h;
+    if (
+      prev &&
+      prev.entities === h.entities &&
+      prev.devices === h.devices &&
+      prev.areas === h.areas &&
+      prev.language === h.language &&
+      prev.locale === h.locale &&
+      prev.connection === h.connection &&
+      this.online === (h.connection?.connected !== false) &&
+      prev.user === h.user &&
+      this.entries?.every(
+        (e) => prev.states[e.entity_id] === h.states[e.entity_id],
+      )
+    )
+      return;
+    this.render();
+  }
+  setPresence(element, state) {
+    const value =
+      this.online && ["on", "off"].includes(state) ? state : "unknown";
+    element.dataset.state = value;
+    const labels = chinese(this._hass)
+      ? { on: "有人", off: "无人", unknown: "未知" }
+      : { on: "Occupied", off: "Clear", unknown: "Unknown" };
+    element.textContent = labels[value];
   }
   canManage() {
     const h = this._hass;
@@ -155,6 +239,10 @@ class DeviceCard extends MembershipElement {
     const active =
       isDevice(d, this.constructor.product) && !this.left.has(this.deviceId);
     this.inactive = !active;
+    this.online = h.connection?.connected !== false;
+    this.entries = active ? deviceEntries(h, d) : [];
+    this.$(".body").lang = chinese(h) ? "zh" : "en";
+    renderReadings(this, active ? d : null);
     this.visible(!!this.preview || !this.deviceId || !h.devices || active);
     const label = this.$(".identity");
     label.textContent = active ? identity(h, d) : "";
@@ -244,7 +332,8 @@ function register(product, type, Card, metadata) {
   if (
     !(Card.prototype instanceof DeviceCard) ||
     !Card.layout?.art ||
-    !Card.layout.metrics ||
+    "metrics" in Card.layout ||
+    !validReadings(Card.layout.readings) ||
     !Card.layout.body ||
     !Card.prototype.renderDevice ||
     products.has(product)

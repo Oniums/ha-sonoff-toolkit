@@ -12,9 +12,6 @@ const product = "SNZB-09P";
     alarm_sound_type: "select",
     alarm_volume_level: "select",
     alarm_duration: "number",
-    external_power: "binary_sensor",
-    tamper: "binary_sensor",
-    battery: "sensor",
   };
   const labels = {
     en: {
@@ -33,13 +30,6 @@ const product = "SNZB-09P";
       confirm: "Sound the alarm?",
       yes: "Start now",
       cancel: "Cancel",
-      battery: "Battery",
-      power: "Power",
-      plugged: "External",
-      portable: "Battery",
-      tamper: "Tamper",
-      closed: "Normal",
-      opened: "Triggered",
       settings: "Alarm settings",
       tone: "Tone",
       volume: "Volume",
@@ -66,13 +56,6 @@ const product = "SNZB-09P";
       confirm: "确认让这台设备响铃？",
       yes: "确认启动",
       cancel: "取消",
-      battery: "电量",
-      power: "供电",
-      plugged: "外部电源",
-      portable: "电池",
-      tamper: "防拆",
-      closed: "正常",
-      opened: "已触发",
       settings: "报警设置",
       tone: "音色",
       volume: "音量",
@@ -121,54 +104,24 @@ const product = "SNZB-09P";
       <text fill="white" y="2.4" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="6.8" letter-spacing="0">SONOFF</text>
     </g>
   </svg>`;
-  const metrics = {
-    battery:
-      "M9 2h6M7 5h10q1 0 1 1v14q0 1-1 1H7q-1 0-1-1V6q0-1 1-1ZM9 12h6m-6 3h6m-6 3h6",
-    power: "M9 3v5m6-5v5M6 8h12v4a6 6 0 0 1-12 0ZM12 18v4",
-    tamper: "M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM12 7v5m0 3v.3",
-  };
   const style = `
-    :host{display:block;color:var(--primary-text-color,#172842);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums;--paper:var(--card-background-color,#fff);--muted:var(--secondary-text-color,#586d83);--line:var(--divider-color,#e3eaf2);--alarm:var(--error-color,#c43344)}
-    .actions,.line,.switches,summary,.metrics,.metric{display:flex;align-items:center;gap:10px}
-    .siren{flex:none;width:43px;height:45px;margin-inline:-3px;filter:drop-shadow(0 3px 2px #21487522)}
+    .actions,.line,.switches,summary{display:flex;align-items:center;gap:10px}
     .active .lens{stroke:#ff3540;filter:drop-shadow(0 0 4px #ff424b)}
 
-    .idle .status{color:var(--success-color,#138563)}.active .status,.warn{color:var(--alarm)}
-    .hint,.label{color:var(--muted);font-size:12px}
-    .metrics{flex-wrap:wrap;gap:10px 18px;border-bottom:1px solid var(--line);padding-bottom:15px;margin-top:-2px}
-    .metric{gap:6px}.metric svg{color:var(--muted);width:17px;height:17px;flex:none}.metric b{font-weight:600}
-    @container (max-width:365px){.metrics{gap:7px 12px}}
-    @container (max-width:339px){.metrics{justify-content:space-between;gap:6px}.metric{gap:4px}.metric b{font-size:13px}}
-    /* The battery icon and percent sign already identify the reading.
-       Keep the full labels available to assistive technology on narrow cards. */
-    @container (max-width:500px){
-      .metrics:lang(en){justify-content:space-between;gap:6px}
-      .metrics:lang(en) .metric{gap:4px}
-      .metrics:lang(en) .label[data-label=battery]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-    }
-    @container (max-width:398px){
-      .metrics:lang(en) .label[data-label=power]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-    }
-    @container (max-width:350px){
-      .metrics:lang(en) .metric b{font-size:12px}
-      .metrics:lang(en) .metric{gap:3px}
-    }
-    @container (max-width:310px){
-      .metrics .metric{display:grid;grid-template-columns:auto 1fr}
-      .metrics .metric b{grid-column:1/-1}
-      .metrics:lang(en) .metric .label{position:static;clip-path:none;width:auto;height:auto}
-      .status{font-size:12px;gap:5px}.title{font-size:16px}
-    }
     button,select,input{font:inherit;color:inherit}
     button,select,input[type=number]{box-sizing:border-box;border:1px solid var(--divider-color,#d1d8d8);background:var(--card-background-color,#fff);border-radius:9px;min-height:40px;padding:6px 11px}
     button{cursor:pointer;font-weight:600}button:disabled,select:disabled,input:disabled{cursor:default;opacity:.55}
     .actions{flex-wrap:wrap}.actions button{min-height:42px}.stop,.yes{color:var(--text-primary-color,white);background:var(--error-color,#ae3035);border-color:transparent}
     details{border-top:1px solid var(--divider-color,#dde1df);padding-top:9px}summary{min-height:36px;cursor:pointer;justify-content:space-between;font-weight:600;list-style:none}
     summary::-webkit-details-marker{display:none}summary ha-icon{--mdc-icon-size:18px}details[open] summary ha-icon{transform:rotate(180deg)}
-    .settings{display:grid;gap:13px;margin-top:12px}.line{justify-content:space-between;flex-wrap:wrap}.line select,.line input{min-width:0;max-width:100%}
+    .settings{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;margin-top:12px}.line{justify-content:space-between;flex-wrap:wrap}.line select,.line input{min-width:0;max-width:100%}
     .line select{width:58%}.line input{width:5rem}.switches{flex-wrap:wrap;gap:18px}.switches label{display:flex;align-items:center;min-height:36px;gap:5px;cursor:pointer}
+    @container(max-width:310px){
+      .line select,.line>div{width:100%}
+      .line>div{display:flex;gap:6px;flex-wrap:wrap}
+      .line input{flex:1;min-width:60px}
+    }
     input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary-color,#15786f)}.error{color:var(--error-color,#ae3035);overflow-wrap:anywhere}
-    [hidden]{display:none!important}:focus-visible{outline:2px solid var(--primary-color,#15786f);outline-offset:2px}
   `;
 
   class SirenCard extends DeviceCard {
@@ -178,15 +131,7 @@ const product = "SNZB-09P";
     static layout = {
       css: style,
       art: siren,
-      metrics: `${Object.entries(metrics)
-        .map(
-          ([id, path]) =>
-            `<div class="metric">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>
-                <span class="label" data-label="${id}"></span><b id="${id}"></b>
-              </div>`,
-        )
-        .join("")}`,
+      readings: ["battery", "power", "tamper"],
       body: `
         <div class="actions"><span id="question" hidden></span><button id="alarm"></button><button id="cancel" hidden></button></div>
         <details><summary><span data-label="settings"></span>${icon("chevron-down")}</summary><div class="settings">
@@ -243,31 +188,9 @@ const product = "SNZB-09P";
         this.confirming = false;
         this.pending = new Set();
         this.error = "";
-        this.registry = null;
         this.$("details").open = false;
       }
       this.deviceId = config.device;
-      this.render();
-    }
-    set hass(value) {
-      const previous = this._hass;
-      this._hass = value;
-      if (
-        previous &&
-        previous.language === value.language &&
-        previous.locale === value.locale &&
-        previous.entities === value.entities &&
-        previous.devices === value.devices &&
-        previous.areas === value.areas &&
-        previous.connection === value.connection &&
-        previous.user === value.user &&
-        this.entries &&
-        this.entries.every(
-          (entry) =>
-            previous.states[entry.entity_id] === value.states[entry.entity_id],
-        )
-      )
-        return;
       this.render();
     }
     disconnectedCallback() {
@@ -276,25 +199,12 @@ const product = "SNZB-09P";
     }
     collect() {
       const hass = this._hass;
-      if (this.registry !== hass.entities || !this.entries) {
-        this.registry = hass.entities;
-        this.entries = Object.values(hass.entities || {}).filter(
-          (e) =>
-            this.deviceId &&
-            e.device_id === this.deviceId &&
-            e.platform === "zha" &&
-            !e.disabled_by,
-        );
-      }
       const states = {};
       for (const entry of this.entries) {
         const entity = hass.states[entry.entity_id];
         if (!entity) continue;
         const domain = entry.entity_id.split(".")[0];
-        const key =
-          domain === "sensor" && entity.attributes.device_class === "battery"
-            ? "battery"
-            : entry.translation_key;
+        const key = entry.translation_key;
         if (fields[key] === domain) states[key] = entity;
       }
       return states;
@@ -332,13 +242,17 @@ const product = "SNZB-09P";
       const device = hass.devices?.[this.deviceId];
       this.states = active ? this.collect() : {};
       const s = this.states;
-      const alarm = s.alarm_active;
+      const alarm = this.online ? s.alarm_active : null;
+      const locked = this.preview || !this.online;
       const on = alarm?.state === "on";
       if (on || !binary(alarm)) this.confirming = false;
       this.$(".body").className =
         `body ${binary(alarm) ? (on ? "active" : "idle") : ""}`;
-      this.$(".header").lang = this.$(".metrics").lang =
-        t === labels.zh ? "zh" : "en";
+      this.$(".status").dataset.state = !binary(alarm)
+        ? ""
+        : on
+          ? "alarm"
+          : "ready";
       this.$(".title").textContent = device?.name_by_user || t.model;
       this.$("[role=status]").textContent = binary(alarm)
         ? on
@@ -355,22 +269,9 @@ const product = "SNZB-09P";
       this.shadowRoot.querySelectorAll("[data-label]").forEach((el) => {
         el.textContent = t[el.dataset.label];
       });
-      this.$("#battery").textContent = available(s.battery)
-        ? `${String(s.battery.state).replace(/\.0+$/, "")}${s.battery.attributes.unit_of_measurement || "%"}`
-        : "—";
-      this.$("#power").textContent = binary(s.external_power)
-        ? s.external_power.state === "on"
-          ? t.plugged
-          : t.portable
-        : "—";
-      this.$("#tamper").textContent = binary(s.tamper)
-        ? s.tamper.state === "on"
-          ? t.opened
-          : t.closed
-        : "—";
-      this.$("#tamper").classList.toggle("warn", s.tamper?.state === "on");
       const button = this.$("#alarm");
-      button.disabled = !binary(alarm) || this.pending.has("alarm_active");
+      button.disabled =
+        locked || !binary(alarm) || this.pending.has("alarm_active");
       button.textContent = this.pending.has("alarm_active")
         ? t.working
         : on
@@ -397,7 +298,10 @@ const product = "SNZB-09P";
         }
         el.value = state?.state || "";
         el.disabled =
-          !available(state) || !values.length || this.pending.has(key);
+          locked ||
+          !available(state) ||
+          !values.length ||
+          this.pending.has(key);
       }
       const duration = this.$("#alarm_duration");
       const durationState = s.alarm_duration;
@@ -405,7 +309,9 @@ const product = "SNZB-09P";
       duration.max = durationState?.attributes.max ?? 900;
       duration.step = durationState?.attributes.step ?? 1;
       duration.disabled =
-        !available(durationState) || this.pending.has("alarm_duration");
+        locked ||
+        !available(durationState) ||
+        this.pending.has("alarm_duration");
       if (this.durationSource !== durationState || duration.disabled) {
         duration.value = available(durationState) ? durationState.state : "";
         this.durationSource = durationState;
@@ -416,7 +322,7 @@ const product = "SNZB-09P";
         const el = this.$(`#${key}`);
         el.checked = s[key]?.state === "on";
         el.indeterminate = !binary(s[key]);
-        el.disabled = !binary(s[key]) || this.pending.has(key);
+        el.disabled = locked || !binary(s[key]) || this.pending.has(key);
       }
       this.$(".error").textContent = this.error || "";
       this.$(".error").hidden = !this.error;

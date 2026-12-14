@@ -1,3 +1,4 @@
+import { firmware } from "./readings.js";
 import {
   el,
   button,
@@ -42,7 +43,7 @@ async function overview(m, run) {
   const rows = [
     [t("型号", "Model"), model(d)],
     [t("制造商", "Manufacturer"), d.manufacturer || data?.manufacturer],
-    [t("固件", "Firmware"), d.sw_version],
+    [t("固件", "Firmware"), firmware(h, d)],
     [t("接入方式", "Connection"), ieee ? "Zigbee · ZHA" : "Matter"],
   ];
   content.replaceChildren(
