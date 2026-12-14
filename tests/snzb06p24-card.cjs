@@ -125,6 +125,7 @@ test("SNZB-06P24 settings, seven zones and device-driven learning", async functi
     3,
   );
   assert.equal(await $("h2").textContent(), "客厅传感器");
+  assert.ok(await $("header svg.sensor").isVisible());
   assert.equal(await $("#presence").textContent(), "有人");
   assert.equal(await $("#light").textContent(), "326 lx");
   assert.equal(await $(".zone").count(), 7);
@@ -186,6 +187,11 @@ test("SNZB-06P24 settings, seven zones and device-driven learning", async functi
     "sensor.report": "66",
   });
   assert.equal(await $(".track").getAttribute("aria-valuenow"), "40");
+  assert.ok(await $(".radar svg.sensor").isVisible());
+  const paints = await $("svg.sensor linearGradient").evaluateAll((els) =>
+    els.map((el) => el.id),
+  );
+  assert.equal(new Set(paints).size, paints.length);
   assert.equal(await $("#zone_0_enable").getAttribute("data-kind"), "hit");
   assert.equal(await $("#zone_6_enable").getAttribute("data-kind"), "hit");
   assert.equal(await $("#zone_2_enable").getAttribute("data-kind"), "enabled");

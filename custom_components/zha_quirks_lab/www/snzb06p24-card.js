@@ -67,11 +67,8 @@
   .radar.ended{background:radial-gradient(circle,var(--paper) 47%,var(--mint) 48% 60%,color-mix(in srgb,var(--green) 5%,var(--paper)) 61%);color:var(--green)}
   .radar.alert{background:color-mix(in srgb,var(--error-color,#db4545) 8%,var(--paper));color:var(--error-color,#db4545)}
   .radar svg{width:64px;height:64px}
-  .sensor{display:block;position:relative;flex:none;width:2.25em;height:3.38em;font-size:14px;background:linear-gradient(90deg,#c5d4ea,#f5f9ff 24%,#fff 40%,#dee8f8 82%,#bccce5);border:1px solid #c3d2e7;border-radius:45% 45% 35% 35% / 17% 17% 24% 24%;box-shadow:inset 0 .17em .15em #fff,inset 0 -.26em .28em #becde566,0 .35em .65em #1137691c;z-index:0}
-  .sensor:before{content:"";position:absolute;top:43%;left:38%;width:24%;height:11%;border-radius:1em;background:radial-gradient(circle,#448bd4 0 22%,#fdfefa 30% 42%,#9aacc4 52%);box-shadow:0 0 0 1px #b3c6e0}
-  .sensor:after{content:"";position:absolute;bottom:-.35em;left:-10%;height:.38em;width:120%;border-radius:50% 50% 15% 15%;background:linear-gradient(90deg,#c4d4eb,#f5f9ff,#b2c7e4);box-shadow:0 .15em .2em #21487520}
-  .sensor i{display:block;height:58%;border-bottom:1px solid #bdc9df90}
-  header .sensor{font-size:12px;margin:0 5px 4px}
+  .sensor{position:relative;filter:drop-shadow(0 3px 2px #21487522)}
+  header .sensor{width:37px;height:45px}
   .track{height:7px;width:100%;background:var(--line);border-radius:20px;overflow:hidden;margin-top:5px}
   .track i{display:block;height:100%;background:var(--blue);border-radius:inherit;transition:width .45s}
   .track.wait i{width:36%;animation:wait 1.6s ease-in-out infinite alternate}
@@ -238,7 +235,34 @@
       : null;
   const isActive = (s) => s === "start" || s === "countdown";
   const isEnd = (s) => ["ended", "failed", "timeout"].includes(s);
-  const sensor = '<span aria-hidden="true" class="sensor"><i></i></span>';
+  // Header and learning view coexist in one shadow root. Scope each paint server.
+  const sensor = (
+    id,
+  ) => `<svg class="sensor" viewBox="0 0 82 108" aria-hidden="true">
+    <defs>
+      <linearGradient id="${id}-shell">
+        <stop stop-color="#d2deef"/><stop offset=".19" stop-color="#f4f8ff"/>
+        <stop offset=".42" stop-color="#fff"/><stop offset=".86" stop-color="#d6e0f1"/>
+        <stop offset="1" stop-color="#eff5ff"/>
+      </linearGradient>
+      <linearGradient id="${id}-foot" x2="0" y2="1">
+        <stop stop-color="#a1b1c9"/><stop offset=".18" stop-color="#cfdbee"/>
+        <stop offset=".8" stop-color="#f7fbff"/><stop offset="1" stop-color="#d4dfef"/>
+      </linearGradient>
+      <linearGradient id="${id}-curve" x2="0" y2="1">
+        <stop stop-color="#8197b9" stop-opacity="0"/><stop offset=".72" stop-color="#adc2de" stop-opacity=".15"/>
+        <stop offset="1" stop-color="#6f86aa" stop-opacity=".6"/>
+      </linearGradient>
+    </defs>
+    <path d="M14 10Q19 2 41 2T68 10" fill="url(#${id}-foot)" stroke="#bac8dd" stroke-width="1.6"/>
+    <path d="M3 104q-1-14 17-14h42q18 0 17 14-38 4-76 0Z" fill="url(#${id}-foot)" stroke="#b9c8df" stroke-width="1.6"/>
+    <path d="M73 103h4" stroke="#9bacc4" stroke-width="1.6"/>
+    <path d="M9 10Q9 7 41 7T73 10V57Q73 81 57 90Q41 92 25 90Q9 81 9 57Z" fill="url(#${id}-shell)" stroke="#becce1" stroke-width="1.8"/>
+    <path d="M9 55H73V57Q73 81 57 90Q41 92 25 90Q9 81 9 57Z" fill="url(#${id}-curve)"/>
+    <path d="M9 55H73" stroke="#acbbd1" stroke-width="1.2"/>
+    <rect x="34" y="39" width="14" height="11" rx="5.5" stroke="#8495ae" stroke-width="1.5" fill="#f5f8fc"/>
+    <circle cx="41" cy="44.5" r="2.6" fill="#94a6be"/>
+  </svg>`;
   const paths = {
     light:
       "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
@@ -259,7 +283,7 @@
   const template = `
   <style>${css}</style>
   <ha-card><div class="body">
-    <header>${sensor}<div class="device"><small class="kicker"></small><h2></h2></div><span class="pill" id="presence"></span></header>
+    <header>${sensor("header")}<div class="device"><small class="kicker"></small><h2></h2></div><span class="pill" id="presence"></span></header>
     <p class="hint" id="hint" hidden></p>
     <div class="metrics">${["light", "version"].map((k) => `<div class="metric">${icon(k)}<small>${label(k)}</small><b id="${k}"></b></div>`).join("")}</div>
     <section class="prep" hidden>
@@ -703,7 +727,7 @@
         kind = bad ? "alert" : end ? "ended" : "scanning";
       if (!radar.classList.contains(kind)) {
         radar.className = "radar " + kind;
-        radar.innerHTML = end ? icon(kind) : sensor;
+        radar.innerHTML = end ? icon(kind) : sensor("learning");
       }
       const left = numeric(this.entities.spatial_learning_countdown);
       const total = numeric(this.entities.spatial_learning_duration);

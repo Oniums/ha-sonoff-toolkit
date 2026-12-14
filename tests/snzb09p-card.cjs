@@ -121,6 +121,12 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
     ),
     {},
   );
+  const status = card.getByRole("status");
+  const title = card.locator(".title");
+  assert.equal(await title.innerText(), "声光报警器");
+  assert.equal(await card.locator(".kicker").innerText(), "SONOFF · SNZB-09P");
+  assert.ok(await card.locator("svg.siren").isVisible());
+  assert.equal(await status.innerText(), "待机");
   assert.equal(await card.locator("#battery").innerText(), "86%");
   assert.equal(await card.locator("#tamper").innerText(), "已触发");
   assert.equal(await card.locator("#power").innerText(), "电池");
@@ -130,7 +136,10 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   assert.equal(await count(), 0);
   await alarm.click();
   await alarm.click();
+  assert.equal(await status.innerText(), "报警中");
+  assert.ok(await card.locator(".active .lens").isVisible());
   await alarm.click();
+  assert.equal(await status.innerText(), "待机");
   assert.deepEqual(await page.evaluate(() => calls.slice(0, 2)), [
     ["switch", "turn_on", { entity_id: "switch.renamed" }],
     ["switch", "turn_off", { entity_id: "switch.renamed" }],
@@ -182,5 +191,44 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   });
   assert.equal(await alarm.isDisabled(), true);
   assert.match(await card.locator(".hint").innerText(), /启用/);
+  assert.equal(await status.innerText(), "不可用");
+  const before = await count();
+  await editor.selectOption("first");
+  await page.evaluate(() => {
+    const states = { ...hassMock.states };
+    states["sensor.cell"] = { ...states["sensor.cell"], state: "100.0" };
+    states["binary_sensor.supply"] = {
+      ...states["binary_sensor.supply"],
+      state: "on",
+    };
+    card.hass = { ...hassMock, language: "en", states };
+  });
+  assert.equal(await title.innerText(), "Indoor siren");
+  assert.equal(await status.innerText(), "Standby");
+  assert.equal(await card.locator("#battery").innerText(), "100%");
+  assert.equal(await card.locator("#power").innerText(), "External");
+  for (const width of [320, 350, 380, 400, 460, 510]) {
+    await page.setViewportSize({ width: width + 16, height: 840 });
+    assert.ok(
+      await card
+        .locator("ha-card")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    assert.ok(
+      await card.locator(".metrics").evaluate((el) => el.offsetHeight < 45),
+      `Expected all readings on one line at ${width}px`,
+    );
+  }
+  await page.evaluate(() => {
+    const devices = { ...hassMock.devices };
+    devices.first = {
+      ...devices.first,
+      name_by_user: "门厅 <b>声光报警器</b>",
+    };
+    card.hass = { ...hassMock, devices };
+  });
+  assert.equal(await title.innerText(), "门厅 <b>声光报警器</b>");
+  assert.equal(await title.locator("b").count(), 0);
+  assert.equal(await count(), before);
   assert.deepEqual(errors, []);
 });
