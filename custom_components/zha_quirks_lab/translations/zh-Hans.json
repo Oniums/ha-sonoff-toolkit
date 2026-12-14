@@ -1,6 +1,6 @@
 {
   "config": {
-    "step": {"user": {"title": "启用 ZHA Quirks Lab", "description": "启用实验性的 SNZB-09P 支持。如果 ZHA 已加载这款设备但尚未应用对应规则，集成会重载一次 ZHA，期间 Zigbee 设备可能短暂不可用。"}},
+    "step": {"user": {"title": "启用 ZHA Quirks Lab", "description": "启用实验性的 SNZB-09P 和 SNZB-06P24 支持。如果 ZHA 已加载这款设备但尚未应用对应规则，集成会重载一次 ZHA，期间 Zigbee 设备可能短暂不可用。"}},
     "abort": {"already_configured": "已配置 ZHA Quirks Lab。"}
   }
 }

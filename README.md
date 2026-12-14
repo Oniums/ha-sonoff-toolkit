@@ -1,19 +1,50 @@
 # ZHA Quirks Lab
 
-A personal Home Assistant Marketplace experiment by Oniums. The first supported device is the **SNZB-09P SenseGuard Indoor Siren**. This repository is independently maintained. ZHA continues to own the device and its entities.
+A personal Home Assistant Marketplace experiment by Oniums. It includes ZHA device handlers and dashboard cards for the **SNZB-06P24 presence sensor** and **SNZB-09P SenseGuard Indoor Siren**. This repository is independently maintained. ZHA continues to own the device and its entities.
 
 ## 安装试用
 
 1. 使用 Home Assistant **2026.12.2 或更新版本**，先配置好 ZHA。首版针对 2026.12.2 的 ZHA 依赖测试。
 2. [在 Marketplace 打开 ZHA Quirks Lab](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=zha-quirks-lab&category=integration)，确认添加自定义仓库，然后安装。也可以从设置 → Marketplace → 通过链接添加，输入本仓库地址并选择 Integration。
 3. [启用 ZHA Quirks Lab](https://my.home-assistant.io/redirect/config_flow_start/?domain=zha_quirks_lab)，阅读提示并确认。新设备按 ZHA 的常规流程配对，已有设备请直接打开原来的设备页。
-4. 查看设备页上的报警开关、音色、音量和持续时间。首次对存量设备应用规则时，集成可能重载一次 ZHA，期间同一协调器下的设备会短暂不可用。
+4. 在设备页检查对应型号的实体，再按下文添加卡片。首次对存量设备应用规则时，集成可能重载一次 ZHA，期间同一协调器下的设备会短暂不可用。
 
 每次发布都通过同一个集成更新。安装更新后按 HA 提示重启。仓库通过链接分发。
 
+## SNZB-06P24 空间学习卡片
+
+从 v0.2.0 升级时，在 Marketplace 将 ZHA Quirks Lab 更新至 **v0.3.0 或更新版本**，按提示重启 HA，再刷新浏览器。打开可编辑的仪表盘，选择 **编辑 → 添加卡片**，搜索 **SNZB-06P24**。选择 **SNZB-06P24 · Spatial Learning**，选中这台传感器并保存。只有一台时会自动选中。卡片跟随 HA 界面语言显示中文或英文。
+
+![SNZB-06P24 日常设置与学习过程，使用模拟数据](docs/snzb06p24.png)
+
+### 设置检测范围
+
+顶部显示当前有人或无人、照度和固件版本。点按一个色块即可切换该区间的检测开关，蓝色表示启用，斜纹表示关闭。第一段覆盖 0–1 米，之后每段 0.5 米，最远到 4 米。比如只想屏蔽 3.5–4 米的区域，点最右边一格，确认它变成斜纹即可。
+
+在「检测设置」中点加减号或直接输入数值，点这一行的「应用」才会写入设备。
+
+| 设置 | 卡片可调范围 |
+| --- | --- |
+| 无人延时 | 15–43199 秒 |
+| 灵敏度微调 | −6 到 +6 |
+| 照度偏移 | −1000 到 +1000 lx |
+
+### 让传感器学习房间里的干扰
+
+1. 保持可能导致误报的风扇、空调等电器运行，点击「准备学习」。
+2. 点击「开始学习」，在 **5 秒**内离开感应范围。倒计时期间可以取消，此时还没有发送指令。请保持页面打开，直到显示等待设备响应。
+3. 学习期间保持房间无人。设备返回预计时长后，卡片显示剩余时间和进度，绿色区间表示传感器上报了活动。此时区间开关暂时锁定。没有分区数据时显示「暂无区间数据」。
+4. 收到当前这轮的结束通知后，卡片显示「空间学习已结束」。设备的结束通知无法证明干扰已消除，请在电器运行时观察空房状态，再走入和离开感应区，确认检测效果。预计时间归零时仍需等待通知，超时或失败会单独提示。
+
+### 找不到卡片或部分控件不可用
+
+- 先确认实验集成已启用，并在重启后强制刷新仪表盘。卡片会随集成加载，无需手动添加 JavaScript 资源。
+- 在 **设置 → 设备与服务 → 实体** 筛选这台设备，检查所需实体是否启用。请使用通过 ZHA 接入的 SNZB-06P24。SNZB-06P 是另一款产品。
+- 如果 ZHA 已有该型号的独立适配，实验集成会保留它。现有适配缺少学习按钮、状态或分区上报时，相应功能会受限。09P 和 06P24 各自独立判断。
+
 ## 09P 仪表盘控制卡
 
-已安装实验集成的用户，在 Marketplace 更新到 **v0.2.0**，按 HA 提示重启并刷新浏览器。首次安装的用户先完成上面的「启用 ZHA Quirks Lab」。
+已安装实验集成的用户，在 Marketplace 更新到 **v0.2.0 或更新版本**，按 HA 提示重启并刷新浏览器。首次安装的用户先完成上面的「启用 ZHA Quirks Lab」。
 
 1. 打开可编辑的仪表盘，进入 **编辑 → 添加卡片**，搜索 **SNZB-09P**。
 2. 选择 **SNZB-09P · Siren**，在设备列表里选择报警器并保存。只有一台时会预选，配对多台时按名称和区域区分。
@@ -34,11 +65,20 @@ An already registered model-specific SNZB-09P handler takes precedence at lab se
 
 The automated tests exercise device matching, firmware-dependent presets, alarm commands and reports, battery behavior, registration ownership and the decision to reload ZHA. Marketplace installation on a live HA system, entity migration and radio behavior of this package still need hardware testing.
 
-The handler and device tests come from [zigpy/zha-device-handlers PR 5136](https://github.com/zigpy/zha-device-handlers/pull/5136), commit [957545d](https://github.com/Oniums/zha-device-handlers/commit/957545d5c31c8b7604839555260addc3eeed4cec). The packaging adaptation builds the entries in an isolated registry so enabling and disabling the integration controls their lifetime. The original project and this distribution use the [Apache License 2.0](LICENSE).
+The SNZB-06P24 handler and tests adapt [zigpy/zha-device-handlers PR 4907](https://github.com/zigpy/zha-device-handlers/pull/4907) at [8a32f52](https://github.com/Oniums/zha-device-handlers/commit/8a32f52c39d11fb9085051da4ea0484387baa002). The lab correlates start and result frames to the current session, exposes zone reports separately from enable switches and bundles a dashboard card. The tests exercise the ZHA entities with simulated Zigbee traffic and the cards in Chromium with a simulated Home Assistant registry.
+
+The SNZB-09P handler and device tests come from [zigpy/zha-device-handlers PR 5136](https://github.com/zigpy/zha-device-handlers/pull/5136), commit [957545d](https://github.com/Oniums/zha-device-handlers/commit/957545d5c31c8b7604839555260addc3eeed4cec). The packaging adaptation builds the entries in an isolated registry so enabling and disabling the integration controls their lifetime. The original project and this distribution use the [Apache License 2.0](LICENSE).
 
 Run the tests in a virtual environment with Python 3.12 or later:
 
 ```sh
 python -m pip install -r requirements-test.txt
 python -m pytest -q
+```
+
+
+To exercise both cards, use Node.js 22 with Playwright Core and Chrome installed. Set `CHROME_BIN` to the Chrome executable if it is outside the standard installation path.
+
+```sh
+node --test tests/*-card.cjs
 ```

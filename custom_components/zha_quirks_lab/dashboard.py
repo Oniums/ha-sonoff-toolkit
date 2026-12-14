@@ -1,5 +1,6 @@
-"""Serve the dashboard card bundled with this integration."""
+"""Serve the dashboard cards bundled with this integration."""
 
+from functools import partial
 from pathlib import Path
 
 from homeassistant.components import frontend
@@ -8,19 +9,21 @@ from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 
-CARD_PATH = "/zha_quirks_lab/snzb09p-card.js"
+MODULES = ("snzb09p-card.js", "snzb06p24-card.js")
 
 
 async def async_register_card(hass, entry):
     """Register the static route once and load the module while the entry is active."""
     integration = await async_get_integration(hass, DOMAIN)
-    url = f"{CARD_PATH}?v={integration.version}"
-    if CARD_PATH not in hass.data:
-        module = Path(__file__).parent / "www" / "snzb09p-card.js"
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(CARD_PATH, str(module), cache_headers=False)]
-        )
-        hass.data[CARD_PATH] = True
+    for filename in MODULES:
+        path = f"/{DOMAIN}/{filename}"
+        if path not in hass.data:
+            module = Path(__file__).parent / "www" / filename
+            await hass.http.async_register_static_paths(
+                [StaticPathConfig(path, str(module), cache_headers=False)]
+            )
+            hass.data[path] = True
 
-    frontend.add_extra_js_url(hass, url)
-    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, url))
+        url = f"{path}?v={integration.version}"
+        frontend.add_extra_js_url(hass, url)
+        entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, url))

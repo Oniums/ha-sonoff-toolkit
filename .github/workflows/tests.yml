@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --prefix "$RUNNER_TEMP/card-tests" --no-save playwright-core@1.57.0
-      - run: NODE_PATH="$RUNNER_TEMP/card-tests/node_modules" CHROME_BIN="$(command -v google-chrome)" node --test tests/snzb09p-card.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/card-tests/node_modules" CHROME_BIN="$(command -v google-chrome)" node --test tests/*-card.cjs

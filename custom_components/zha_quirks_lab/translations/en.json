@@ -1,6 +1,6 @@
 {
   "config": {
-    "step": {"user": {"title": "Enable ZHA Quirks Lab", "description": "Enable experimental SNZB-09P support. If ZHA has already restored this device without the matching rule, the integration reloads ZHA once. Your Zigbee devices may briefly be unavailable."}},
+    "step": {"user": {"title": "Enable ZHA Quirks Lab", "description": "Enable experimental SNZB-09P and SNZB-06P24 support. If ZHA has already restored this device without the matching rule, the integration reloads ZHA once. Your Zigbee devices may briefly be unavailable."}},
     "abort": {"already_configured": "ZHA Quirks Lab is already configured."}
   }
 }

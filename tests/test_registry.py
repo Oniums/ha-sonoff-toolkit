@@ -3,6 +3,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+import pytest
 from zha.quirks import DeviceRegistry, QUIRK_REGISTRY_ENTRY_ATTR
 
 from custom_components.zha_quirks_lab.quirks import (
@@ -24,15 +25,26 @@ def test_preexisting_handler_kept():
     other = replace(ENTRIES[0], source=None)
     registry.register(other)
     owned = register_entries(registry)
-    assert not owned
+    assert owned == ENTRIES[2:]
     unregister_entries(owned, registry)
     assert list(registry) == [other]
 
 
-def test_reload_only_stale_target(zigpy_device_from_v2_quirk):
+def test_existing_radar_does_not_disable_siren():
+    registry = DeviceRegistry()
+    other = replace(ENTRIES[2], source=None)
+    registry.register(other)
+    owned = register_entries(registry)
+    assert owned == ENTRIES[:2]
+    unregister_entries(owned, registry)
+    assert list(registry) == [other]
+
+
+@pytest.mark.parametrize("model", ["SNZB-09P", "SNZB-06P24"])
+def test_reload_only_stale_target(zigpy_device_from_v2_quirk, model):
     registry = DeviceRegistry()
     entries = register_entries(registry)
-    device = zigpy_device_from_v2_quirk("SONOFF", "SNZB-09P", {1: {}})
+    device = zigpy_device_from_v2_quirk("SONOFF", model, {1: {}})
     assert not needs_reload([device], entries, registry)
     delattr(device, QUIRK_REGISTRY_ENTRY_ATTR)
     assert needs_reload([device], entries, registry)
