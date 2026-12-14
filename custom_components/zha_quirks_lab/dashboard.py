@@ -1,29 +1,43 @@
-"""Serve the dashboard cards bundled with this integration."""
+"""Serve versioned modules and a dedicated, automatically populated device panel."""
 
 from functools import partial
 from pathlib import Path
 
-from homeassistant.components import frontend
+from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
+from .membership import async_track_departures
 
-MODULES = ("snzb09p-card.js", "snzb06p24-card.js")
+PANEL = "zha-quirks-lab"
 
 
 async def async_register_card(hass, entry):
-    """Register the static route once and load the module while the entry is active."""
+    """Keep all relative module imports on the same version, including after an upgrade."""
     integration = await async_get_integration(hass, DOMAIN)
-    for filename in MODULES:
-        path = f"/{DOMAIN}/{filename}"
-        if path not in hass.data:
-            module = Path(__file__).parent / "www" / filename
-            await hass.http.async_register_static_paths(
-                [StaticPathConfig(path, str(module), cache_headers=False)]
-            )
-            hass.data[path] = True
+    path = f"/{DOMAIN}/{integration.version}"
+    if path not in hass.data:
+        await hass.http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    path, str(Path(__file__).parent / "www"), cache_headers=False
+                )
+            ]
+        )
+        hass.data[path] = True
 
-        url = f"{path}?v={integration.version}"
-        frontend.add_extra_js_url(hass, url)
-        entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, url))
+    await async_track_departures(hass, entry)
+    url = f"{path}/dashboard.js"
+    frontend.add_extra_js_url(hass, url)
+    entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, url))
+    if not frontend.async_panel_exists(hass, PANEL):
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=PANEL,
+            webcomponent_name="zha-lab-panel",
+            sidebar_title="ZHA Quirks Lab",
+            sidebar_icon="mdi:zigbee",
+            module_url=url,
+        )
+        entry.async_on_unload(partial(frontend.async_remove_panel, hass, PANEL))

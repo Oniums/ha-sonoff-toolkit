@@ -1,7 +1,7 @@
 // Run in Chromium against a simulated ZHA registry. No real service calls.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
+const loadCards = require("./load.cjs");
 const { chromium } = require("playwright-core");
 function setup() {
   const type = "zha-lab-snzb06p24-card";
@@ -99,13 +99,7 @@ test("SNZB-06P24 settings, seven zones and device-driven learning", async functi
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(3000);
   await page.clock.install();
-  await page.setContent("<main></main>");
-  const file = path.resolve(
-    __dirname,
-    "../custom_components/zha_quirks_lab/www/snzb06p24-card.js",
-  );
-  await page.addScriptTag({ path: file });
-  await page.addScriptTag({ path: file });
+  await loadCards(page, "snzb06p24-card.js");
   await page.evaluate(setup);
   const $ = (s) => page.locator(s);
   const calls = () => page.evaluate(() => window.calls);

@@ -1,19 +1,19 @@
 // SNZB-06P24 spatial learning card bundled with ZHA Quirks Lab.
+import { DeviceCard, register } from "./shared.js";
+import { candidates } from "./identity.js";
+const product = "SNZB-06P24";
 (function registerRadar() {
   const type = "zha-lab-snzb06p24-card";
   if (customElements.get(type)) return;
   const css = `
   :host{display:block;--ink:var(--primary-text-color,#172842);--muted:var(--secondary-text-color,#586d83);--paper:var(--card-background-color,#fff);--blue:var(--primary-color,#2174ed);--cta:#1768df;--green:var(--success-color,#138563);--line:var(--divider-color,#e3eaf2);--wash:color-mix(in srgb,var(--blue) 6%,var(--paper));--mint:color-mix(in srgb,var(--green) 13%,var(--paper));color:var(--ink);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
   *{box-sizing:border-box}[hidden]{display:none!important}
-  ha-card{display:block;container-type:inline-size;overflow:hidden;background:var(--ha-card-background,var(--paper));color:inherit}
-  .body{padding:clamp(14px,5cqi,24px);display:grid;gap:18px}
-  .row,header,.pill,.legend,.legend span,.title,button,.metric,.appliances,footer,.adjust{display:flex;align-items:center;gap:8px}
-  .row,header,footer{justify-content:space-between;flex-wrap:wrap}
-  header{flex-wrap:nowrap;gap:12px}
-  .device{min-width:0;flex:1}
-  h2,h3,p{margin:0}h2{font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}h3{font-size:15px;font-weight:640}
+  .row,.pill,.legend,.legend span,.title,button,.metric,.appliances,footer,.adjust{display:flex;align-items:center;gap:8px}
+  .row,footer{justify-content:space-between;flex-wrap:wrap}
+
+  h2,h3,p{margin:0}h3{font-size:15px;font-weight:640}
   small,.hint,.legend,.axis,.appliances{color:var(--muted);font-size:12px}
-  .hint{line-height:1.65}.kicker{display:block;letter-spacing:.055em;font-size:11px;font-weight:550;margin-bottom:3px}
+  .hint{line-height:1.65}
   svg{width:20px;height:20px;flex-shrink:0;display:block}
   button,input{font:inherit;color:inherit;margin:0;background:transparent;border:1px solid var(--line);border-radius:11px;min-height:40px}
   button{cursor:pointer;justify-content:center;font-weight:600;padding:7px 12px;transition:background .2s,transform .15s}
@@ -79,9 +79,8 @@
   .count{background:conic-gradient(var(--blue) var(--angle),var(--line) 0);width:130px;font-size:32px;font-weight:550}
   .count:before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--paper)}.count b{z-index:1}
   [role=alert]{font-size:13px;overflow-wrap:anywhere;color:var(--error-color,#b73336)}
-  .editor{display:grid;gap:8px;padding:14px 0}
   select{font:inherit;padding:11px;border-radius:10px;border:1px solid var(--line);color:var(--ink);background:var(--paper);max-width:100%;min-width:0}
-  @container (max-width:365px){.setting{flex-wrap:wrap}.setting label{min-width:92px}.adjust button{width:31px}.offer,.prep{padding:14px}.setting .apply{flex:1}header{gap:7px}.pill{padding:5px 8px}.kicker{font-size:10px}.metrics{gap:7px 12px}}
+  @container (max-width:365px){.setting{flex-wrap:wrap}.setting label{min-width:92px}.adjust button{width:31px}.offer,.prep{padding:14px}.setting .apply{flex:1}.pill{padding:5px 8px}.metrics{gap:7px 12px}}
   @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
 `;
   const zh = {
@@ -198,15 +197,7 @@
   };
   const labels = (hass) =>
     /^zh/i.test(hass?.language || navigator.language) ? zh : en;
-  const isRadar = (d) =>
-    d?.model?.trim().toUpperCase() === "SNZB-06P24" &&
-    !d.disabled_by &&
-    d.identifiers?.some(([domain]) => domain === "zha");
-  const nameOf = (d) => d.name_by_user || d.name || "SNZB-06P24";
-  const devices = (hass) =>
-    Object.values(hass?.devices || {})
-      .filter(isRadar)
-      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const devices = (h) => candidates(h, product);
   const bounds = [0, 1, 1.5, 2, 2.5, 3, 3.5, 4];
   const bits = [3, 4, 8, 16, 32, 64, 128];
   const zones = [0, 2, 3, 4, 5, 6, 7].map((i) => `zone_${i}_enable`);
@@ -280,12 +271,8 @@
   const icon = (k) =>
     `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
   const label = (k) => `<span data-label="${k}"></span>`;
+  const readings = `${["light", "version"].map((k) => `<div class="metric">${icon(k)}<small>${label(k)}</small><b id="${k}"></b></div>`).join("")}`;
   const template = `
-  <style>${css}</style>
-  <ha-card><div class="body">
-    <header>${sensor("header")}<div class="device"><small class="kicker"></small><h2></h2></div><span class="pill" id="presence"></span></header>
-    <p class="hint" id="hint" hidden></p>
-    <div class="metrics">${["light", "version"].map((k) => `<div class="metric">${icon(k)}<small>${label(k)}</small><b id="${k}"></b></div>`).join("")}</div>
     <section class="prep" hidden>
       <h3 class="title">${icon("radar")}${label("title")}</h3><p>${label("instructions")}</p>
       <div class="appliances">${["fan", "washer", "ac"].map((k) => `<span>${icon(k)}${label(k)}</span>`).join("")}</div>
@@ -323,26 +310,21 @@
     <footer class="finish" hidden><button id="done" class="flat">${label("done")}</button><button id="again" class="primary">${label("again")}</button></footer>
     <div role="alert" hidden></div>
     <dialog aria-labelledby="leave"><div class="count"><b role="timer"></b></div><h3 id="leave">${label("leave")}</h3><p class="hint">${label("soon")}</p><button id="cancel" autofocus>${label("cancel")}</button></dialog>
-  </div></ha-card>`;
+  `;
 
-  class RadarCard extends HTMLElement {
-    static getConfigElement() {
-      return document.createElement(`${type}-editor`);
-    }
-    static getStubConfig(hass) {
-      const list = devices(hass);
-      return list.length === 1 ? { device: list[0].id } : {};
-    }
+  class RadarCard extends DeviceCard {
+    static layout = {
+      css,
+      art: sensor("header"),
+      metrics: readings,
+      body: template,
+      presence: true,
+    };
     getCardSize() {
       return 11;
     }
-    getGridOptions() {
-      return { columns: 12, rows: "auto", min_columns: 6 };
-    }
     constructor() {
       super();
-      this.attachShadow({ mode: "open" }).innerHTML = template;
-      this.$ = (s) => this.shadowRoot.querySelector(s);
       this.dialog = this.$("dialog");
       this.view = "main";
       this.drafts = new Map();
@@ -397,11 +379,9 @@
       }
     }
     disconnectedCallback() {
+      super.disconnectedCallback();
       this.cancel();
       this.stopWaiting();
-    }
-    connectedCallback() {
-      this.render();
     }
     setConfig(config) {
       if (config.device !== this.deviceId) {
@@ -424,6 +404,8 @@
         prev &&
         prev.language === hass.language &&
         prev.devices === hass.devices &&
+        prev.areas === hass.areas &&
+        prev.user === hass.user &&
         prev.entities === hass.entities &&
         prev.connection === hass.connection &&
         this.entries?.every(
@@ -446,7 +428,7 @@
         );
       }
       const states = {};
-      if (isRadar(hass.devices?.[this.deviceId]))
+      if (!this.inactive)
         for (const e of this.entries) {
           const entity = hass.states[e.entity_id];
           if (!entity) continue;
@@ -475,6 +457,8 @@
     }
     depart() {
       if (
+        this.preview ||
+        this.inactive ||
         !this.isConnected ||
         this.view !== "prep" ||
         this.timer ||
@@ -523,6 +507,13 @@
       tick();
     }
     async send(key, service, data = {}) {
+      if (
+        this.inactive ||
+        this.preview ||
+        !this.isConnected ||
+        this._hass.connection?.connected === false
+      )
+        return;
       const entity = this.entities[key];
       if (
         !entity ||
@@ -597,9 +588,8 @@
         b.setAttribute("aria-label", `${this.t[k]} ${plus ? "+" : "−"}1`);
       }
     }
-    render() {
+    renderDevice(active) {
       const hass = this._hass;
-      if (!hass) return;
       const t = labels(hass);
       if (this.t !== t) {
         this.t = t;
@@ -609,7 +599,7 @@
       this.collect();
       const s = this.entities,
         device = hass.devices?.[this.deviceId],
-        valid = isRadar(device);
+        valid = active;
       const phase = s.spatial_learning_ui_state?.state?.toLowerCase();
       const started = isActive(phase),
         ended = isEnd(phase);
@@ -637,7 +627,6 @@
       this.$("h2").textContent = valid
         ? device.name_by_user || t.model
         : t.pick;
-      this.$(".kicker").textContent = "SONOFF · SNZB-06P24";
       const offline =
         hass.connection?.connected === false ||
         !Object.values(s).some((e) => e.state !== "unavailable");
@@ -668,6 +657,8 @@
           ? "—"
           : `${numeric(s.light)} ${s.light.attributes.unit_of_measurement || "lx"}`;
       this.$("#version").textContent = device?.sw_version || "—";
+      this.$("zha-lab-links").hidden =
+        !main || !active || this.preview || !hass.user?.is_admin;
       this.$(".metrics").hidden = !valid || !main;
       this.$(".prep").hidden = !valid || this.view !== "prep";
       this.$(".learning").hidden = !valid || !session;
@@ -759,69 +750,7 @@
         : "";
     }
   }
-  class RadarEditor extends HTMLElement {
-    constructor() {
-      super();
-      this.attachShadow({ mode: "open" }).innerHTML =
-        `<style>${css}</style><label class="editor"><span></span><select></select></label>`;
-      this.select = this.shadowRoot.querySelector("select");
-      this.select.onchange = () => {
-        this.config = { ...this.config, device: this.select.value };
-        this.dispatchEvent(
-          new CustomEvent("config-changed", {
-            detail: { config: this.config },
-            bubbles: true,
-            composed: true,
-          }),
-        );
-      };
-    }
-    setConfig(config) {
-      this.config = config;
-      this.render();
-    }
-    set hass(h) {
-      const prev = this._hass;
-      this._hass = h;
-      if (
-        prev?.devices !== h.devices ||
-        prev?.areas !== h.areas ||
-        prev?.language !== h.language
-      )
-        this.render();
-    }
-    render() {
-      const h = this._hass;
-      if (!h || !this.config) return;
-      const t = labels(h),
-        list = devices(h);
-      this.shadowRoot.querySelector("span").textContent = t.device;
-      this.select.replaceChildren(
-        new Option(list.length ? t.pick : t.missing, ""),
-      );
-      this.select.options[0].disabled = true;
-      this.select.disabled = !list.length;
-      for (const d of list) {
-        const title = [nameOf(d), h.areas?.[d.area_id]?.name]
-          .filter(Boolean)
-          .join(" · ");
-        this.select.add(
-          new Option(
-            list.length > 1 ? `${title} · ${d.id.slice(-5)}` : title,
-            d.id,
-          ),
-        );
-      }
-      this.select.value = list.some((d) => d.id === this.config.device)
-        ? this.config.device
-        : "";
-    }
-  }
-  customElements.define(`${type}-editor`, RadarEditor);
-  customElements.define(type, RadarCard);
-  window.customCards = window.customCards || [];
-  window.customCards.push({
-    type,
+  register(product, type, RadarCard, {
     name: "SNZB-06P24 · Spatial Learning",
     description: "空间学习 · Detection zones & spatial learning for ZHA",
     preview: true,

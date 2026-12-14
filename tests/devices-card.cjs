@@ -1,0 +1,353 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright-core");
+const loadCards = require("./load.cjs");
+
+function setup() {
+  window.calls = [];
+  window.writes = [];
+  window.subscriptions = 0;
+  const devices = {},
+    entities = {},
+    states = {};
+  function addDevice(id, model, suffix, area_id = "hall") {
+    devices[id] = {
+      id,
+      model,
+      area_id,
+      sw_version: "1.0.4",
+      name: model,
+      identifiers: [["zha", `00:11:22:33:${suffix}`]],
+    };
+  }
+  addDevice("radar", "SNZB-06P24", "10:ab:cd:ef");
+  addDevice("first", "SNZB-09P", "21:05:06:07");
+  addDevice("second", "SNZB-09P", "42:05:06:07", "study");
+  addDevice("remote", "remote", "10:00:00:01");
+  addDevice("light", "lamp", "10:00:00:02");
+  addDevice("coordinator", "Bridge", "10:00:00:03");
+  devices.invalid = {
+    id: "invalid",
+    model: "SNZB-09P",
+    identifiers: [["ble", "03"]],
+  };
+  const add = (device_id, id, translation_key, state, attributes = {}) => {
+    entities[id] = {
+      entity_id: id,
+      device_id,
+      platform: "zha",
+      translation_key,
+    };
+    states[id] = { entity_id: id, state, attributes };
+  };
+  add("radar", "binary_sensor.motion", null, "on", {
+    device_class: "occupancy",
+    friendly_name: "人体存在",
+  });
+  add("radar", "sensor.lux", null, "84", { device_class: "illuminance" });
+  add("radar", "button.learn", "spatial_learning", "unknown");
+  add("radar", "sensor.phase", "spatial_learning_ui_state", "idle");
+  add("radar", "number.delay", "pir_o_to_u_delay", "15", {
+    min: 15,
+    max: 43199,
+  });
+  add("radar", "number.trim", "fine_tune_sensitivity", "0", {
+    min: -6,
+    max: 6,
+  });
+  add("radar", "number.offset", "illumination_offset", "0", {
+    min: -1000,
+    max: 1000,
+  });
+  for (const i of [0, 2, 3, 4, 5, 6, 7])
+    add("radar", `switch.zone${i}`, `zone_${i}_enable`, "on");
+  for (const id of ["first", "second"]) {
+    add(id, `switch.${id}`, "alarm_active", "off", {
+      friendly_name: "声光报警器",
+    });
+    add(id, `binary_sensor.${id}`, "tamper", "off", {
+      device_class: "tamper",
+      friendly_name: "防拆",
+    });
+    add(id, `binary_sensor.${id}_power`, "external_power", "on");
+    add(id, `sensor.${id}_battery`, null, "98", { device_class: "battery" });
+  }
+  add("light", "light.entry", null, "off", { friendly_name: "玄关灯" });
+  states["automation.door"] = {
+    entity_id: "automation.door",
+    state: "on",
+    attributes: { friendly_name: "开门亮灯", id: "abc" },
+  };
+  const rows = Object.values(devices).map((d) => ({
+    device_reg_id: d.id,
+    ieee: d.identifiers[0][1],
+    active_coordinator: d.id === "coordinator",
+  }));
+  window.h = {
+    language: "zh-Hans",
+    user: { is_admin: true },
+    devices,
+    entities,
+    states,
+    areas: { hall: { name: "玄关" }, study: { name: "书房" } },
+    connection: {
+      connected: true,
+      subscribeMessage: async (cb, msg) => {
+        if (msg.type !== "zha_quirks_lab/departures") throw Error("Bad feed");
+        window.subscriptions++;
+        window.depart = cb;
+        cb([]);
+        return () => {
+          window.subscriptions--;
+        };
+      },
+    },
+    callWS: async (data) => {
+      calls.push(data);
+      switch (data.type) {
+        case "search/related":
+          return { automation: ["automation.door"] };
+        case "zha/devices":
+          return rows;
+        case "zha/devices/bindable":
+          return rows.filter(
+            (d) =>
+              d.active_coordinator ||
+              (data.ieee.endsWith(":01") && d.device_reg_id === "light"),
+          );
+        default:
+          if (window.reject) throw Error("Unavailable");
+          writes.push(data);
+      }
+    },
+    callService: async (...args) => writes.push(args),
+    callApi: async (...args) => {
+      if (window.reject) throw Error("Rejected");
+      writes.push(args);
+      return { result: "ok" };
+    },
+  };
+  window.panel = document.createElement("zha-lab-panel");
+  document.body.append(panel);
+  window.refresh = (patch = {}) => {
+    window.h = { ...h, ...patch };
+    panel.hass = h;
+    if (window.manual) manual.hass = h;
+  };
+  refresh();
+}
+async function demo(t) {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.CHROME_BIN || undefined,
+    chromiumSandbox: process.env.CHROME_SANDBOX === "1",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 1190, height: 950 },
+  });
+  page.setDefaultTimeout(3500);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await loadCards(page);
+  await page.addStyleTag({
+    content:
+      "body{margin:0;background:#f4f7fa;font-family:system-ui}ha-card{border-radius:16px;border:1px solid #dbe5ec}",
+  });
+  await page.evaluate(setup);
+  return page;
+}
+const radar = "zha-lab-snzb06p24-card",
+  siren = "zha-lab-snzb09p-card";
+
+test("automatic panel, manual visibility, rejoin, duplicate suffixes and offline devices", async (t) => {
+  const p = await demo(t),
+    list = p.locator("zha-lab-devices");
+  assert.equal(await p.evaluate(() => customCards.length), 3);
+  assert.equal(await list.locator(siren).count(), 2);
+  assert.deepEqual(await list.locator(".identity").allTextContents(), [
+    "玄关 · #ABCDEF",
+    "玄关 · #21050607",
+    "书房 · #42050607",
+  ]);
+  for (const card of [radar, siren]) {
+    const c = list.locator(card).first();
+    assert.equal(await c.locator("header .device h2").count(), 1);
+    assert.equal(await c.locator("header [role=status]").count(), 1);
+    assert.equal(
+      await c.locator(".body > zha-lab-links:last-child").count(),
+      1,
+    );
+  }
+  await p.evaluate(() => {
+    window.manual = document.createElement("zha-lab-snzb09p-card");
+    manual.id = "manual";
+    manual.setConfig({ device: "first" });
+    document.body.append(manual);
+    refresh({
+      states: {
+        ...h.states,
+        "switch.first": { ...h.states["switch.first"], state: "unavailable" },
+      },
+    });
+  });
+  const manual = p.locator("#manual");
+  assert.ok(await manual.isVisible());
+  assert.equal(await p.evaluate(() => subscriptions), 1);
+  await list.locator("#open").click();
+  await list.locator("#begin").click();
+  assert.ok(await list.locator("dialog").isVisible());
+  await p.evaluate(() => depart(["first", "radar"]));
+  assert.equal(await list.locator(radar).count(), 0);
+  assert.equal(await list.locator(siren).count(), 1);
+  assert.ok(await manual.isHidden());
+  await p.evaluate(() => depart([]));
+  assert.ok(await manual.isVisible());
+  assert.equal(await list.locator(radar).count(), 1);
+  assert.ok(await list.locator("dialog").isHidden());
+  await p.evaluate(() => {
+    const { first, ...rest } = h.devices;
+    window.first = first;
+    refresh({ devices: rest });
+  });
+  assert.ok(await manual.isHidden());
+  await p.evaluate(() => {
+    manual.preview = true;
+  });
+  assert.ok(await manual.isVisible());
+  await p.evaluate(() => {
+    manual.preview = false;
+    refresh({ devices: { ...h.devices, third: { ...first, id: "third" } } });
+  });
+  assert.equal(await list.locator(siren).count(), 2);
+  assert.ok(await manual.isHidden());
+  await p.evaluate(() => {
+    manual.remove();
+    panel.remove();
+  });
+  assert.equal(await p.evaluate(() => subscriptions), 0);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("create and review HA rules from both products, scope to selected devices", async (t) => {
+  const p = await demo(t),
+    r = p.locator(radar),
+    s = p.locator(siren).nth(1);
+  await r.locator("#automation").click();
+  assert.equal(
+    await r.locator("#related a").getAttribute("href"),
+    "/config/automation/edit/abc",
+  );
+  await r.locator("#transition").selectOption("on");
+  await r.locator("#actuator").selectOption("light.entry");
+  await r.locator("#action").selectOption("turn_on");
+  await r.locator("#create").click();
+  assert.deepEqual(await p.evaluate(() => writes), []);
+  await r.locator("zha-lab-links #back").click();
+  await r.locator("#create").click();
+  await r.locator("#confirm").click();
+  const [method, path, rule] = await p.evaluate(() => writes[0]);
+  assert.equal(method, "POST");
+  assert.match(path, /^config\/automation\/config\/zha_lab_[0-9a-f]{32}$/);
+  assert.deepEqual(rule.triggers, [
+    {
+      trigger: "state",
+      entity_id: "binary_sensor.motion",
+      from: "off",
+      to: "on",
+    },
+  ]);
+  assert.deepEqual(rule.actions, [
+    { action: "light.turn_on", target: { entity_id: "light.entry" } },
+  ]);
+  await s.locator("#automation").click();
+  await s.locator("#trigger").selectOption("binary_sensor.motion");
+  await s.locator("#transition").selectOption("on");
+  assert.equal(await s.locator("#actuator").inputValue(), "switch.second");
+  await s.locator("#action").selectOption("turn_on");
+  await s.locator("#create").click();
+  assert.match(await s.locator(".review").textContent(), /启动报警器/);
+  await p.evaluate(() => (window.reject = true));
+  await s.locator("#confirm").click();
+  await s.locator("#feedback[role=alert]").waitFor();
+  assert.equal(await p.evaluate(() => writes.length), 1);
+  await p.evaluate(() => {
+    window.reject = false;
+    refresh({ user: { is_admin: false } });
+  });
+  assert.ok(await s.locator("zha-lab-links").isHidden());
+});
+
+test("ZHA capability filtering, confirmed binding and unbinding, compact layout", async (t) => {
+  const p = await demo(t),
+    s = p.locator(siren).first();
+  await s.locator("#binding").click();
+  assert.match(await s.locator("#feedback").textContent(), /没有兼容/);
+  assert.equal(await s.locator("#source option").count(), 6);
+  await s.locator("#source").selectOption("00:11:22:33:10:00:00:01");
+  assert.equal(await s.locator("#target option").count(), 2);
+  await s.locator("#target").selectOption("00:11:22:33:10:00:00:02");
+  for (const op of ["bind", "unbind"]) {
+    await s.locator("#" + op).click();
+    await s.locator("#confirm").click();
+  }
+  assert.deepEqual(
+    await p.evaluate(() => writes),
+    ["bind", "unbind"].map((op) => ({
+      type: `zha/devices/${op}`,
+      source_ieee: "00:11:22:33:10:00:00:01",
+      target_ieee: "00:11:22:33:10:00:00:02",
+    })),
+  );
+  await p.locator(radar).locator("#automation").click();
+  await p.setViewportSize({ width: 320, height: 850 });
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= 320),
+  );
+  assert.ok(
+    await p
+      .locator("ha-card")
+      .evaluateAll((cards) =>
+        cards.every((c) => c.scrollWidth <= c.clientWidth + 1),
+      ),
+  );
+});
+
+test("automatic card retains an open draft, scopes each action and never retargets after removal", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    panel.remove();
+    window.group = document.createElement("zha-lab-devices");
+    group.setConfig({});
+    group.hass = h;
+    document.body.append(group);
+  });
+  const devices = p.locator(siren);
+  await devices.nth(1).locator("#alarm").click();
+  await p.evaluate(() => {
+    group.hass = {
+      ...h,
+      devices: {
+        ...h.devices,
+        first: { ...h.devices.first, name_by_user: "Renamed" },
+      },
+    };
+  });
+  await devices.nth(1).locator("#alarm").click();
+  assert.deepEqual(await p.evaluate(() => writes), [
+    ["switch", "turn_on", { entity_id: "switch.second" }],
+  ]);
+  await p.evaluate(() => depart(["radar", "first", "second"]));
+  assert.ok(await p.locator("zha-lab-devices").isHidden());
+  await p.evaluate(() => depart(["first"]));
+  assert.equal(await devices.count(), 1);
+  assert.equal(await devices.first().evaluate((c) => c.deviceId), "second");
+  await p.evaluate(() => {
+    group.preview = true;
+  });
+  assert.ok(await devices.first().locator("zha-lab-links").isHidden());
+  await devices.first().locator("#alarm").click();
+  await devices.first().locator("#alarm").click();
+  assert.equal(await p.evaluate(() => writes.length), 1);
+});

@@ -1,0 +1,481 @@
+import { chinese, deviceLabel, ieee, uniqueId } from "./identity.js";
+const style = `
+:host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--primary-color,#087ea3)}
+:host([hidden]),[hidden]{display:none!important}
+*{box-sizing:border-box}
+nav,.actions{display:flex;gap:8px}
+nav button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550;color:var(--accent);border-color:transparent}
+button,select,input{min-width:0;max-width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);padding:8px;border-radius:10px;min-height:40px}
+button{cursor:pointer;padding-inline:12px}
+button:hover,button[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+button:disabled{cursor:default;opacity:.5}
+button.primary{color:white;background:#1768df;border:0}
+button.danger{color:var(--error-color,#c43344)}
+svg{width:18px;height:18px;flex:none}
+section,label,fieldset,aside{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
+section:not(:empty){margin-top:14px}
+label{gap:5px}
+small,p{font-size:13px;color:var(--muted);margin:0;line-height:1.55}
+p,a{overflow-wrap:anywhere}
+p.review{border-radius:10px;padding:12px;background:color-mix(in srgb,var(--accent) 8%,var(--paper));color:inherit}
+p[role=alert]{color:var(--error-color,#bf374c)}
+a{color:var(--accent);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+`;
+function choices(el, pairs, placeholder) {
+  el.replaceChildren(...pairs.map(([id, name]) => new Option(name, id)));
+  if (placeholder !== undefined) {
+    el.prepend(new Option(placeholder, ""));
+    el.value = "";
+    el.options[0].disabled = true;
+  }
+  el.disabled = !pairs.length;
+}
+function label(h, e) {
+  const d = h.devices?.[h.entities?.[e.entity_id]?.device_id];
+  const name = e.attributes.friendly_name || e.entity_id;
+  return [ieee(d) ? uniqueId(h, d) : "", h.areas?.[d?.area_id]?.name, name]
+    .filter(Boolean)
+    .join(" · ");
+}
+function freshId() {
+  return (
+    "zha_lab_" +
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join("")
+  );
+}
+class Links extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML = `<style>${style}</style>
+ <nav>${["M4 6h4m8 0h4M4 18h4m8 0h4M8 6l8 12M8 18l8-12", "M10 13a5 5 0 0 0 7 .4l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.4l-3 3a5 5 0 0 0 7 7l2-2"].map((path, i) => `<button id="${i ? "binding" : "automation"}" aria-expanded="false" aria-controls="tools"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><path d="${path}"/></svg><span></span></button>`).join("")}</nav>
+ <section id="tools"></section>`;
+    this.$ = (s) => this.shadowRoot.querySelector(s);
+    this.box = this.$("section");
+    for (const button of this.shadowRoot.querySelectorAll("nav button"))
+      button.onclick = () =>
+        this.open(this.mode === button.id ? null : button.id);
+  }
+  disconnectedCallback() {
+    this.open(null);
+  }
+  update(h, d, left) {
+    const allowed = h.user?.is_admin && d;
+    const reset =
+      this.device?.id !== d?.id ||
+      this.h?.language !== h.language ||
+      this.h?.connection !== h.connection ||
+      !allowed;
+    this.h = h;
+    this.left = left;
+    this.device = d;
+    this.hidden = !allowed;
+    if (reset) {
+      this.open(null);
+      this.$("#automation span").textContent = this.t("自动化", "Automation");
+      this.$("#binding span").textContent = this.t("设备绑定", "Binding");
+    }
+  }
+  t(zh, en) {
+    return chinese(this.h) ? zh : en;
+  }
+  open(mode) {
+    this.mode = mode;
+    this.run = {};
+    for (const b of this.shadowRoot.querySelectorAll("nav button"))
+      b.setAttribute("aria-expanded", String(b.id === mode));
+    this.box.replaceChildren();
+    if (!mode) return;
+    if (mode === "binding") this.binding();
+    else this.automation();
+  }
+  valid(run) {
+    return (
+      this.isConnected &&
+      this.run === run &&
+      !this.hidden &&
+      this.h.user?.is_admin &&
+      this.h.connection?.connected !== false
+    );
+  }
+  error(err) {
+    const e = this.$("#feedback");
+    e.setAttribute("role", "alert");
+    e.textContent =
+      this.t(
+        "操作失败，检查权限和设备状态后重试。",
+        "Check permissions and device availability. ",
+      ) + (err?.message || err?.body?.message || "");
+  }
+  review(text, button, submit) {
+    const run = this.run;
+    const form = this.$("fieldset"),
+      box = this.$("#review");
+    form.disabled = true;
+    this.$("#feedback").textContent = "";
+    box.innerHTML = `<p class="review"></p><div class="actions"><button id="back">${this.t("返回", "Back")}</button><button class="primary" id="confirm"></button></div>`;
+    box.querySelector("p").textContent = text;
+    const back = this.$("#back"),
+      ok = this.$("#confirm");
+    ok.textContent = button;
+    back.onclick = () => {
+      form.disabled = false;
+      box.replaceChildren();
+    };
+    ok.onclick = async () => {
+      if (!this.valid(run)) {
+        this.error(Error(this.t("连接已断开。", "Disconnected.")));
+        return;
+      }
+      ok.disabled = back.disabled = true;
+      try {
+        await submit();
+      } catch (err) {
+        if (this.run !== run) return;
+        back.onclick();
+        this.error(err);
+      }
+    };
+  }
+  async binding() {
+    const run = this.run;
+    this.box.innerHTML = `<small>${this.t("Zigbee 直绑由设备执行。仅列出 ZHA 返回的兼容目标，排除协调器。", "Direct Zigbee control. Only compatible targets are shown. The coordinator is excluded.")}</small>
+ <fieldset><label>${this.t("控制设备", "Source")}<select id="source"></select></label>
+ <label>${this.t("被控设备", "Target")}<select id="target"></select></label>
+ <div class="actions"><button class="primary" id="bind">${this.t("绑定", "Bind")}</button><button id="unbind" class="danger">${this.t("解绑", "Unbind")}</button></div></fieldset>
+ <aside id="review"></aside><p id="feedback" aria-live="polite"></p>`;
+    const source = this.$("#source"),
+      target = this.$("#target"),
+      info = this.$("#feedback");
+    const toggle = () => {
+      this.$("#bind").disabled = this.$("#unbind").disabled = !target.value;
+    };
+    toggle();
+    const usable = (row) => {
+      const d = this.h.devices[row.device_reg_id];
+      return (
+        !row.active_coordinator &&
+        row.nwk !== 0 &&
+        d &&
+        !d.disabled_by &&
+        !this.left.has(d.id) &&
+        ieee(d)?.toLowerCase() === row.ieee?.toLowerCase()
+      );
+    };
+    const pairs = (rows) =>
+      rows.map((row) => [
+        row.ieee,
+        deviceLabel(this.h, this.h.devices[row.device_reg_id]),
+      ]);
+    info.textContent = this.t("正在查询设备…", "Loading devices…");
+    try {
+      const rows = await this.h.callWS({ type: "zha/devices" });
+      if (!this.valid(run)) return;
+      const devices = rows.filter(usable);
+      choices(source, pairs(devices), this.t("选择控制设备", "Choose source"));
+      source.value =
+        devices.find((row) => row.device_reg_id === this.device.id)?.ieee || "";
+      let query = 0;
+      target.onchange = toggle;
+      source.onchange = async () => {
+        const seq = ++query;
+        choices(target, []);
+        toggle();
+        if (!source.value) {
+          info.textContent = this.t(
+            "请选择 ZHA 控制设备。",
+            "Choose a ZHA source.",
+          );
+          return;
+        }
+        info.removeAttribute("role");
+        info.textContent = this.t(
+          "正在查询兼容目标…",
+          "Checking compatibility…",
+        );
+        try {
+          const matches = await this.h.callWS({
+            type: "zha/devices/bindable",
+            ieee: source.value,
+          });
+          if (!this.valid(run) || query !== seq) return;
+          const targets = matches.filter(
+            (row) =>
+              usable(row) &&
+              row.ieee !== source.value &&
+              devices.some((d) => d.ieee === row.ieee),
+          );
+          choices(
+            target,
+            pairs(targets),
+            this.t("选择被控设备", "Choose target"),
+          );
+          info.textContent = targets.length
+            ? this.t(
+                "兼容列表不代表已绑定。",
+                "Compatibility does not indicate an existing binding.",
+              )
+            : this.t(
+                "没有兼容的直绑目标。可改用自动化。",
+                "No compatible target. Try an automation.",
+              );
+        } catch (err) {
+          if (this.run === run && query === seq) this.error(err);
+        }
+      };
+      source.onchange();
+      for (const op of ["bind", "unbind"]) {
+        const button = this.$(`#${op}`);
+        button.onclick = () => {
+          const a = source.value,
+            b = target.value;
+          if (!a || !b || a === b) return;
+          const title = button.textContent;
+          this.review(
+            `${title} · ${source.selectedOptions[0].text} → ${target.selectedOptions[0].text}`,
+            this.t("确认", "Confirm") + ` ${title}`,
+            async () => {
+              if (
+                ![a, b].every((id) =>
+                  devices.some((row) => row.ieee === id && usable(row)),
+                )
+              )
+                throw Error(
+                  this.t(
+                    "设备已变更，请重新选择。",
+                    "Device changed. Reopen binding.",
+                  ),
+                );
+              await this.h.callWS({
+                type: `zha/devices/${op}`,
+                source_ieee: a,
+                target_ieee: b,
+              });
+              if (this.run !== run) return;
+              this.$("#back").onclick();
+              info.textContent = this.t(
+                `已发送${title}请求，请用设备验证结果。`,
+                `${title} request sent. Verify on the devices.`,
+              );
+            },
+          );
+        };
+      }
+    } catch (err) {
+      if (this.run === run) this.error(err);
+    }
+  }
+  automation() {
+    const run = this.run,
+      h = this.h,
+      id = this.device.id;
+    this.box.innerHTML = `<fieldset>
+ <label>${this.t("触发实体", "When")}<select id="trigger"></select></label>
+ <label>${this.t("状态变化", "Changes to")}<select id="transition"></select></label>
+ <label>${this.t("执行实体", "Control")}<select id="actuator"></select></label>
+ <label>${this.t("执行动作", "Action")}<select id="action"></select></label>
+ <label>${this.t("自动化名称", "Automation name")}<input id="alias" maxlength="160"></label>
+ <button id="create" class="primary">${this.t("预览自动化", "Review automation")}</button>
+ </fieldset><aside id="review"></aside><p id="feedback" aria-live="polite"></p><aside id="related"></aside>`;
+    const trigger = this.$("#trigger"),
+      transition = this.$("#transition"),
+      actuator = this.$("#actuator"),
+      action = this.$("#action"),
+      alias = this.$("#alias");
+    const own = (e) => h.entities[e.entity_id]?.device_id === id;
+    const states = Object.values(h.states).filter(
+      (e) =>
+        e?.entity_id &&
+        !h.entities[e.entity_id]?.disabled_by &&
+        !this.left.has(h.entities[e.entity_id]?.device_id),
+    );
+    const binary = states.filter((e) =>
+      e.entity_id.startsWith("binary_sensor."),
+    );
+    const targets = states.filter(
+      (e) =>
+        /^(light|switch|fan)\./.test(e.entity_id) &&
+        (!h.entities[e.entity_id]?.entity_category ||
+          h.entities[e.entity_id]?.translation_key === "alarm_active") &&
+        !/^zone_\d+_enable$|^alarm_(light|sound)_enable$/.test(
+          h.entities[e.entity_id]?.translation_key,
+        ),
+    );
+    const siren = targets.find(
+      (e) =>
+        own(e) && h.entities[e.entity_id].translation_key === "alarm_active",
+    );
+    const pairs = (list) => list.map((e) => [e.entity_id, label(h, e)]);
+    const pick = this.t("请选择", "Select");
+    choices(
+      trigger,
+      pairs(
+        siren
+          ? [...binary.filter((e) => !own(e)), ...binary.filter(own)]
+          : binary.filter(own),
+      ),
+      pick,
+    );
+    choices(
+      action,
+      [
+        ["turn_on", this.t("打开", "Turn on")],
+        ["turn_off", this.t("关闭", "Turn off")],
+      ],
+      pick,
+    );
+    let edited = false;
+
+    const refresh = () => {
+      const ready =
+        trigger.value && transition.value && actuator.value && action.value;
+      if (!edited)
+        alias.value = ready
+          ? `${uniqueId(h, this.device)} ${h.states[trigger.value].attributes.friendly_name || trigger.value} ${transition.selectedOptions[0].text} → ${action.selectedOptions[0].text} ${h.states[actuator.value].attributes.friendly_name || actuator.value}`.slice(
+              0,
+              160,
+            )
+          : "";
+      this.$("#create").disabled = !ready || !alias.value.trim();
+    };
+    alias.oninput = () => {
+      edited = true;
+      refresh();
+    };
+    transition.onchange = actuator.onchange = action.onchange = refresh;
+    trigger.onchange = () => {
+      const src = h.states[trigger.value];
+      const kind = src?.attributes.device_class;
+      const titles = {
+        occupancy: [this.t("有人", "Occupied"), this.t("无人", "Clear")],
+        motion: [this.t("检测到移动", "Motion"), this.t("无移动", "Clear")],
+        door: [this.t("打开", "Open"), this.t("关闭", "Closed")],
+        tamper: [
+          this.t("触发防拆", "Tampered"),
+          this.t("防拆恢复", "Restored"),
+        ],
+      }[kind] || [this.t("开启", "On"), this.t("关闭", "Off")];
+      choices(
+        transition,
+        titles.map((t, i) => [i ? "off" : "on", t]),
+        pick,
+      );
+      const list = src
+        ? own(src)
+          ? targets.filter((e) => !own(e))
+          : [siren]
+        : [];
+      choices(actuator, pairs(list), pick);
+      if (list.length === 1) actuator.value = list[0].entity_id;
+      this.$("#feedback").textContent =
+        !binary.length || !trigger.options[1]
+          ? this.t("请先启用触发传感器。", "Enable a trigger sensor first.")
+          : src && !list.length
+            ? this.t(
+                "未找到可控的灯、风扇或开关。",
+                "No available lights, fans or switches.",
+              )
+            : "";
+      refresh();
+    };
+    if (trigger.options.length === 2) trigger.selectedIndex = 1;
+    trigger.onchange();
+    this.$("#create").onclick = () => {
+      const a = trigger.value,
+        b = actuator.value,
+        to = transition.value,
+        service = action.value;
+      if (!a || !b || !to || !service || !alias.value.trim()) return;
+      const config = {
+        alias: alias.value.trim(),
+        triggers: [
+          {
+            trigger: "state",
+            entity_id: a,
+            from: to === "on" ? "off" : "on",
+            to,
+          },
+        ],
+        conditions: [],
+        actions: [
+          { action: `${b.split(".")[0]}.${service}`, target: { entity_id: b } },
+        ],
+        mode: "single",
+      };
+      const alarm =
+        h.entities[b]?.translation_key === "alarm_active" &&
+        service === "turn_on";
+      const note = alarm
+        ? this.t(
+            "触发时会启动报警器。",
+            "This will activate the siren when triggered.",
+          )
+        : "";
+      this.review(
+        `${trigger.selectedOptions[0].text} (${a}) · ${transition.selectedOptions[0].text} → ${action.selectedOptions[0].text} ${actuator.selectedOptions[0].text} (${b}) ${note}`,
+        this.t("保存并启用", "Save and enable"),
+        async () => {
+          for (const key of [a, b]) {
+            const ref = this.h.entities[key];
+            if (
+              !this.h.states[key] ||
+              h.entities[key]?.device_id !== ref?.device_id ||
+              ref?.disabled_by ||
+              this.left.has(ref?.device_id) ||
+              (ref?.device_id && !this.h.devices[ref.device_id])
+            )
+              throw Error(
+                this.t(
+                  "实体已变更，请重新选择。",
+                  "Entity changed. Reopen automation.",
+                ),
+              );
+          }
+          const key = freshId();
+          await this.h.callApi(
+            "POST",
+            `config/automation/config/${key}`,
+            config,
+          );
+          if (this.run !== run) return;
+          this.$("fieldset").hidden = true;
+          this.$("#review").replaceChildren(this.editLink(key, config.alias));
+          this.$("#feedback").textContent = this.t(
+            "已保存。可在 HA 中继续编辑或停用。",
+            "Saved. Edit or disable it in Home Assistant.",
+          );
+        },
+      );
+    };
+    this.h
+      .callWS({ type: "search/related", item_type: "device", item_id: id })
+      .then((result) => {
+        if (this.run !== run) return;
+        const links = (result.automation || [])
+          .map((key) => this.h.states[key])
+          .filter((e) => e?.attributes.id)
+          .map((e) =>
+            this.editLink(
+              e.attributes.id,
+              e.attributes.friendly_name || e.entity_id,
+            ),
+          );
+        if (links.length)
+          this.$("#related").append(
+            this.t("相关自动化", "Related automations"),
+            ...links,
+          );
+      })
+      .catch(() => {});
+  }
+  editLink(id, title) {
+    const link = document.createElement("a");
+    link.href = `/config/automation/edit/${encodeURIComponent(id)}`;
+    link.textContent = title;
+    return link;
+  }
+}
+if (!customElements.get("zha-lab-links"))
+  customElements.define("zha-lab-links", Links);

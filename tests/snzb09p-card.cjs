@@ -1,7 +1,7 @@
 // Exercise the bundled element in Chromium against a simulated HA registry.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
+const loadCards = require("./load.cjs");
 const { chromium } = require("playwright-core");
 
 test("SNZB-09P controls follow the selected device and never sound it on load", async (t) => {
@@ -14,13 +14,7 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.setContent("<main></main>");
-  const modulePath = path.resolve(
-    __dirname,
-    "../custom_components/zha_quirks_lab/www/snzb09p-card.js",
-  );
-  await page.addScriptTag({ path: modulePath });
-  await page.addScriptTag({ path: modulePath });
+  await loadCards(page, "snzb09p-card.js");
   await page.evaluate(() => {
     const type = "zha-lab-snzb09p-card";
     window.calls = [];

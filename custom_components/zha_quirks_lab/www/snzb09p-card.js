@@ -1,4 +1,6 @@
 // SNZB-09P dashboard card, distributed with ZHA Quirks Lab.
+import { DeviceCard, register } from "./shared.js";
+const product = "SNZB-09P";
 (function registerCard() {
   const type = "zha-lab-snzb09p-card";
   if (customElements.get(type)) return;
@@ -85,15 +87,6 @@
   };
   const strings = (hass) =>
     /^zh/i.test(hass?.language || navigator.language) ? labels.zh : labels.en;
-  const isSiren = (d) =>
-    d?.model?.trim().toUpperCase() === "SNZB-09P" &&
-    !d.disabled_by &&
-    d.identifiers?.some(([domain]) => domain === "zha");
-  const nameOf = (d) => d?.name_by_user || d?.name || "SNZB-09P";
-  const candidates = (hass) =>
-    Object.values(hass?.devices || {})
-      .filter(isSiren)
-      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const available = (state) =>
     state && !["unknown", "unavailable"].includes(state.state);
   const binary = (state) => state && ["on", "off"].includes(state.state);
@@ -136,22 +129,15 @@
   };
   const style = `
     :host{display:block;color:var(--primary-text-color,#172842);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums;--paper:var(--card-background-color,#fff);--muted:var(--secondary-text-color,#586d83);--line:var(--divider-color,#e3eaf2);--alarm:var(--error-color,#c43344)}
-    ha-card{display:block;container-type:inline-size;overflow:hidden;background:var(--ha-card-background,var(--paper));color:inherit}
-    .body{padding:clamp(14px,5cqi,24px);display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
-    .header,.actions,.line,.switches,summary,.status,.metrics,.metric{display:flex;align-items:center;gap:10px}
-    .header{gap:12px}
+    .actions,.line,.switches,summary,.metrics,.metric{display:flex;align-items:center;gap:10px}
     .siren{flex:none;width:43px;height:45px;margin-inline:-3px;filter:drop-shadow(0 3px 2px #21487522)}
     .active .lens{stroke:#ff3540;filter:drop-shadow(0 0 4px #ff424b)}
-    .device{min-width:0;flex:1}
-    .kicker{display:block;color:var(--muted);letter-spacing:.055em;font-size:11px;font-weight:550;margin-bottom:3px}
-    .title{margin:0;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
-    .status{flex:none;gap:8px;color:var(--muted);padding:6px 11px;border-radius:40px;font-size:13px;font-weight:600;background:color-mix(in srgb,currentColor 13%,var(--paper))}
-    .status:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+
     .idle .status{color:var(--success-color,#138563)}.active .status,.warn{color:var(--alarm)}
     .hint,.label{color:var(--muted);font-size:12px}
     .metrics{flex-wrap:wrap;gap:10px 18px;border-bottom:1px solid var(--line);padding-bottom:15px;margin-top:-2px}
     .metric{gap:6px}.metric svg{color:var(--muted);width:17px;height:17px;flex:none}.metric b{font-weight:600}
-    @container (max-width:365px){.header{gap:7px}.status{padding:5px 8px}.kicker{font-size:10px}.metrics{gap:7px 12px}}
+    @container (max-width:365px){.metrics{gap:7px 12px}}
     @container (max-width:339px){.metrics{justify-content:space-between;gap:6px}.metric{gap:4px}.metric b{font-size:13px}}
     /* The battery icon and percent sign already identify the reading.
        Keep the full labels available to assistive technology on narrow cards. */
@@ -185,44 +171,33 @@
     [hidden]{display:none!important}:focus-visible{outline:2px solid var(--primary-color,#15786f);outline-offset:2px}
   `;
 
-  class SirenCard extends HTMLElement {
-    static getConfigElement() {
-      return document.createElement(`${type}-editor`);
-    }
-    static getStubConfig(hass) {
-      const devices = candidates(hass);
-      return devices.length === 1 ? { device: devices[0].id } : {};
-    }
+  class SirenCard extends DeviceCard {
     getCardSize() {
-      return 4;
+      return 6;
     }
-    constructor() {
-      super();
-      this.attachShadow({ mode: "open" });
-      this.shadowRoot.innerHTML = `<style>${style}</style><ha-card><div class="body">
-        <header class="header">
-          ${siren}
-          <div class="device"><small class="kicker">SONOFF · SNZB-09P</small><h2 class="title"></h2></div>
-          <span class="status" role="status"></span>
-        </header>
-        <div class="hint" hidden></div>
-        <div class="metrics">${Object.entries(metrics)
-          .map(
-            ([id, path]) =>
-              `<div class="metric">
+    static layout = {
+      css: style,
+      art: siren,
+      metrics: `${Object.entries(metrics)
+        .map(
+          ([id, path]) =>
+            `<div class="metric">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>
                 <span class="label" data-label="${id}"></span><b id="${id}"></b>
               </div>`,
-          )
-          .join("")}</div>
+        )
+        .join("")}`,
+      body: `
         <div class="actions"><span id="question" hidden></span><button id="alarm"></button><button id="cancel" hidden></button></div>
         <details><summary><span data-label="settings"></span>${icon("chevron-down")}</summary><div class="settings">
           <label class="line"><span data-label="tone"></span><select id="alarm_sound_type"></select></label>
           <label class="line"><span data-label="volume"></span><select id="alarm_volume_level"></select></label>
           <form class="line"><label for="alarm_duration" data-label="duration"></label><div><input id="alarm_duration" type="number" required> <button id="apply" type="submit"></button></div></form>
           <div class="switches"><label><input type="checkbox" id="alarm_sound_enable"><span data-label="sound"></span></label><label><input type="checkbox" id="alarm_light_enable"><span data-label="light"></span></label></div>
-        </div></details><div class="error" role="alert" hidden></div></div></ha-card>`;
-      this.$ = (selector) => this.shadowRoot.querySelector(selector);
+        </div></details><div class="error" role="alert" hidden></div>`,
+    };
+    constructor() {
+      super();
       this.pending = new Set();
       this.$("#alarm").onclick = () => {
         const state = this.states.alarm_active;
@@ -283,6 +258,9 @@
         previous.locale === value.locale &&
         previous.entities === value.entities &&
         previous.devices === value.devices &&
+        previous.areas === value.areas &&
+        previous.connection === value.connection &&
+        previous.user === value.user &&
         this.entries &&
         this.entries.every(
           (entry) =>
@@ -293,10 +271,8 @@
       this.render();
     }
     disconnectedCallback() {
+      super.disconnectedCallback();
       this.confirming = false;
-    }
-    connectedCallback() {
-      this.render();
     }
     collect() {
       const hass = this._hass;
@@ -306,7 +282,8 @@
           (e) =>
             this.deviceId &&
             e.device_id === this.deviceId &&
-            e.platform === "zha",
+            e.platform === "zha" &&
+            !e.disabled_by,
         );
       }
       const states = {};
@@ -323,6 +300,13 @@
       return states;
     }
     async send(key, action, data = {}) {
+      if (
+        this.inactive ||
+        this.preview ||
+        !this.isConnected ||
+        this._hass.connection?.connected === false
+      )
+        return;
       const entity = this.states[key];
       if (!available(entity) || this.pending.has(key)) return;
       const pending = this.pending;
@@ -342,12 +326,11 @@
         this.render();
       }
     }
-    render() {
+    renderDevice(active) {
       const hass = this._hass;
-      if (!hass) return;
       const t = strings(hass);
       const device = hass.devices?.[this.deviceId];
-      this.states = isSiren(device) ? this.collect() : {};
+      this.states = active ? this.collect() : {};
       const s = this.states;
       const alarm = s.alarm_active;
       const on = alarm?.state === "on";
@@ -440,73 +423,7 @@
     }
   }
 
-  class SirenEditor extends HTMLElement {
-    constructor() {
-      super();
-      this.attachShadow({ mode: "open" });
-      this.shadowRoot.innerHTML = `<style>:host{display:block}label{display:grid;gap:8px}select{padding:10px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}</style><label><span></span><select></select></label>`;
-      this.select = this.shadowRoot.querySelector("select");
-      this.select.onchange = () => {
-        this.config = { ...this.config, device: this.select.value };
-        this.dispatchEvent(
-          new CustomEvent("config-changed", {
-            detail: { config: this.config },
-            bubbles: true,
-            composed: true,
-          }),
-        );
-      };
-    }
-    set hass(hass) {
-      this._hass = hass;
-      this.render();
-    }
-    setConfig(config) {
-      this.config = config;
-      this.render();
-    }
-    render() {
-      if (!this._hass || !this.config) return;
-      const t = strings(this._hass);
-      const devices = candidates(this._hass);
-      this.shadowRoot.querySelector("span").textContent = t.device;
-      const options = devices.map((d) => {
-        const area = this._hass.areas?.[d.area_id]?.name;
-        const name = nameOf(d);
-        const duplicate = devices.some(
-          (other) =>
-            other.id !== d.id &&
-            nameOf(other) === name &&
-            other.area_id === d.area_id,
-        );
-        const label = [name, area, duplicate ? d.id.slice(-6) : ""]
-          .filter(Boolean)
-          .join(" · ");
-        return [label, d.id];
-      });
-      if (
-        this.config.device &&
-        !devices.some((d) => d.id === this.config.device)
-      )
-        options.push([t.renamed, this.config.device]);
-      const choices = [[devices.length ? t.choose : t.missing, ""], ...options];
-      const signature = JSON.stringify(choices);
-      if (signature !== this.signature) {
-        this.select.replaceChildren(
-          ...choices.map(([name, id]) => new Option(name, id)),
-        );
-        this.select.options[0].disabled = true;
-        this.signature = signature;
-      }
-      this.select.value = this.config.device || "";
-    }
-  }
-
-  customElements.define(`${type}-editor`, SirenEditor);
-  customElements.define(type, SirenCard);
-  window.customCards ??= [];
-  window.customCards.push({
-    type,
+  register(product, type, SirenCard, {
     name: "SNZB-09P · Siren",
     description: "SNZB-09P 声光报警器控制卡 / Indoor siren controls",
     preview: false,

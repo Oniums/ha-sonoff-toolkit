@@ -1,0 +1,236 @@
+import {
+  chinese,
+  candidates,
+  deviceLabel,
+  isDevice,
+  identity,
+  ieee,
+} from "./identity.js";
+import "./links.js";
+// One subscription per HA connection, including multiple dashboards in the same page.
+const feeds = new WeakMap();
+function watch(connection, listener) {
+  if (!connection?.subscribeMessage) return;
+  let feed = feeds.get(connection);
+  if (!feed) {
+    feed = { listeners: new Set(), ids: new Set() };
+    feeds.set(connection, feed);
+    feed.unsubscribe = connection
+      .subscribeMessage(
+        (ids) => {
+          feed.ids = new Set(ids);
+          for (const notify of [...feed.listeners]) notify(feed.ids);
+        },
+        { type: "zha_quirks_lab/departures" },
+      )
+      .catch(() => {
+        feeds.delete(connection);
+      });
+  }
+  feed.listeners.add(listener);
+  listener(feed.ids);
+  return () => {
+    feed.listeners.delete(listener);
+    if (!feed.listeners.size) {
+      if (feeds.get(connection) === feed) feeds.delete(connection);
+      feed.unsubscribe.then((stop) => stop?.()).catch(() => {});
+    }
+  };
+}
+class MembershipElement extends HTMLElement {
+  connectedWhileHidden = true;
+  left = new Set();
+  connectedCallback() {
+    this.connectFeed();
+    this.render();
+  }
+  disconnectedCallback() {
+    this.unwatch?.();
+    this.connection = null;
+    this.unwatch = null;
+  }
+  connectFeed() {
+    const c = this._hass?.connection;
+    if (!this.isConnected || this.connection === c) return;
+    this.unwatch?.();
+    this.connection = c;
+    this.left = new Set();
+    this.unwatch = watch(c, (ids) => {
+      this.left = ids;
+      this.render();
+    });
+  }
+  visible(show) {
+    if (this.hidden === !show) return;
+    this.hidden = !show;
+    this.dispatchEvent(
+      new CustomEvent("card-visibility-changed", { detail: { value: show } }),
+    );
+  }
+}
+const sharedStyle = `
+:host([hidden]){display:none!important}
+ha-card:not(:defined){border:1px solid var(--line);border-radius:16px}
+ha-card{display:block;container-type:inline-size;overflow:hidden;background:var(--ha-card-background,var(--paper));color:inherit}
+.body{padding:clamp(14px,5cqi,24px);display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+header.header{display:flex;align-items:center;gap:12px;flex-wrap:nowrap}
+header .device{min-width:0;flex:1}
+header .kicker{display:block;color:var(--muted);letter-spacing:.055em;font-size:11px;font-weight:550;margin-bottom:3px}
+header h2{margin:0;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+header .identity{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+header .identity:empty{display:none}
+header .status[hidden]{display:none}header .status{display:flex;align-items:center;flex:none;gap:8px;color:var(--muted);padding:6px 11px;border-radius:40px;font-size:13px;font-weight:600;background:color-mix(in srgb,currentColor 13%,var(--paper))}
+header .status:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+@container(max-width:365px){header.header{gap:7px}header .status{padding:5px 8px}header .kicker{font-size:10px}}
+`;
+function header(product, art, presence = false) {
+  return `<header class="header">${art}
+ <div class="device"><small class="kicker">SONOFF · ${product}</small><h2 class="${presence ? "device-title" : "title"}"></h2><span class="identity"></span></div>
+ <span role="status" class="status${presence ? " pill" : ""}" ${presence ? 'id="presence"' : ""}></span></header>`;
+}
+
+class DeviceCard extends MembershipElement {
+  constructor() {
+    super();
+    const {
+      product,
+      layout: { css, art, metrics, body, presence },
+    } = this.constructor;
+    this.attachShadow({ mode: "open" }).innerHTML =
+      `<style>${css}\n${sharedStyle}</style>
+ <ha-card><div class="body">
+ ${header(product, art, presence)}
+ <div class="hint" id="hint" hidden></div>
+ <div class="metrics">${metrics}</div>
+ ${body}
+ <zha-lab-links></zha-lab-links>
+ </div></ha-card>`;
+    this.$ = (s) => this.shadowRoot.querySelector(s);
+  }
+  static getConfigElement() {
+    return document.createElement(`${this.type}-editor`);
+  }
+  static getStubConfig(hass) {
+    const list = candidates(hass, this.product);
+    return list.length === 1 ? { device: list[0].id } : {};
+  }
+  getGridOptions() {
+    return { columns: 12, rows: "auto", min_columns: 6 };
+  }
+  set preview(value) {
+    this._preview = value;
+    this.render();
+  }
+  get preview() {
+    return this._preview;
+  }
+  render() {
+    if (!this._hass) return;
+    this.connectFeed();
+    const h = this._hass;
+    const d = h.devices?.[this.deviceId];
+    const active =
+      isDevice(d, this.constructor.product) && !this.left.has(this.deviceId);
+    this.inactive = !active;
+    this.visible(!!this.preview || !this.deviceId || !h.devices || active);
+    const label = this.$(".identity");
+    label.textContent = active ? identity(h, d) : "";
+    label.title = active ? ieee(d) : "";
+    const tools = this.$("zha-lab-links");
+    tools.update(h, active && !this.preview ? d : null, this.left);
+    if (!active || this.preview) {
+      this.confirming = false;
+      this.cancel?.();
+      this.stopWaiting?.();
+    }
+    this.renderDevice(active);
+  }
+}
+
+class DeviceEditor extends MembershipElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML =
+      `<style>:host{display:block}label{display:grid;gap:8px}select{max-width:100%;padding:10px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}</style><label><span></span><select></select></label>`;
+    this.select = this.shadowRoot.querySelector("select");
+    this.select.onchange = () => {
+      this.config = { ...this.config, device: this.select.value };
+      this.dispatchEvent(
+        new CustomEvent("config-changed", {
+          detail: { config: this.config },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    };
+  }
+  setConfig(config) {
+    this.config = config;
+    this.render();
+  }
+  set hass(h) {
+    const prev = this._hass;
+    this._hass = h;
+    this.connectFeed();
+    if (
+      prev?.devices !== h.devices ||
+      prev?.areas !== h.areas ||
+      prev?.language !== h.language
+    )
+      this.render();
+  }
+  render() {
+    const h = this._hass;
+    if (!h || !this.config) return;
+    const zh = chinese(h);
+    const list = candidates(h, this.constructor.product).filter(
+      (d) => !this.left.has(d.id),
+    );
+    this.shadowRoot.querySelector("span").textContent = zh ? "设备" : "Device";
+    const blank = list.length
+      ? zh
+        ? "请选择设备"
+        : "Select a device"
+      : zh
+        ? "未找到匹配设备"
+        : "No matching devices";
+    const opts = list.map((d) => new Option(deviceLabel(h, d), d.id));
+    if (this.config.device && !list.some((d) => d.id === this.config.device))
+      opts.push(
+        new Option(
+          zh ? "设备已移除，请重新选择" : "Device removed. Select another.",
+          this.config.device,
+        ),
+      );
+    this.select.replaceChildren(new Option(blank, ""), ...opts);
+    this.select.options[0].disabled = true;
+    this.select.disabled = !list.length;
+    this.select.value = this.config.device || "";
+  }
+}
+
+const products = new Map();
+function register(product, type, Card, metadata) {
+  if (customElements.get(type)) return;
+  if (
+    !(Card.prototype instanceof DeviceCard) ||
+    !Card.layout?.art ||
+    !Card.layout.metrics ||
+    !Card.layout.body ||
+    !Card.prototype.renderDevice ||
+    products.has(product)
+  )
+    throw Error(`Invalid card registration: ${product}`);
+  Card.type = type;
+  Card.product = product;
+  products.set(product, type);
+  customElements.define(
+    `${type}-editor`,
+    class extends DeviceEditor {
+      static product = product;
+    },
+  );
+  customElements.define(type, Card);
+  (window.customCards ??= []).push({ type, ...metadata });
+}
+export { MembershipElement, DeviceCard, register, products };
