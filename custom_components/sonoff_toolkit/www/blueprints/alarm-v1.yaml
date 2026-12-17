@@ -1,5 +1,5 @@
 blueprint:
-  name: "ZHA Quirks Lab · 声光提醒 / Siren"
+  name: "Toolkit for SONOFF · 声光提醒 / Siren"
   description: "传感器从关闭变为开启时启动报警开关。可选布防助手。报警时长、音量沿用设备配置。"
   domain: automation
   input:

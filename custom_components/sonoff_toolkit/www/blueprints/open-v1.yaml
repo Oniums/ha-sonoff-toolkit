@@ -1,5 +1,5 @@
 blueprint:
-  name: "ZHA Quirks Lab · 门窗未关提醒 / Left open"
+  name: "Toolkit for SONOFF · 门窗未关提醒 / Left open"
   description: "门窗持续打开时，在 Home Assistant 通知中心提醒。"
   domain: automation
   input:
@@ -28,4 +28,4 @@ actions:
     data:
       title: 门窗未关 / Left open
       message: "{{ trigger.to_state.name }} · {{ trigger.entity_id }}"
-      notification_id: "zha_lab_open_{{ trigger.entity_id }}"
+      notification_id: "sonoff_toolkit_open_{{ trigger.entity_id }}"

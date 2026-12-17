@@ -1,6 +1,6 @@
 """SNZB-09P quirk from zigpy/zha-device-handlers #5136.
 
-Lab adaptation: build entries in a private registry until the user enables them.
+Toolkit adaptation: build entries in a private registry until the user enables them.
 """
 
 from typing import Any

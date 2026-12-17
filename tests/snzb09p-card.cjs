@@ -16,7 +16,7 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   page.on("pageerror", (e) => errors.push(e.message));
   await loadCards(page, "snzb09p-card.js");
   await page.evaluate(() => {
-    const type = "zha-lab-snzb09p-card";
+    const type = "sonoff-toolkit-snzb09p-card";
     window.calls = [];
     const device = (id) => ({
       id,
@@ -102,8 +102,8 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
     );
     document.body.append(editor);
   });
-  const card = page.locator("zha-lab-snzb09p-card");
-  const editor = page.locator("zha-lab-snzb09p-card-editor select");
+  const card = page.locator("sonoff-toolkit-snzb09p-card");
+  const editor = page.locator("sonoff-toolkit-snzb09p-card-editor select");
   const alarm = card.locator("#alarm");
   const count = () => page.evaluate(() => calls.length);
   assert.equal(await count(), 0);

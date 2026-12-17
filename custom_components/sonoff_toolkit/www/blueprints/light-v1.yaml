@@ -1,5 +1,5 @@
 blueprint:
-  name: "ZHA Quirks Lab · 感应照明 / Sensor light"
+  name: "Toolkit for SONOFF · 感应照明 / Sensor light"
   description: "有人或开门时开灯，持续无人或关门后延时关灯。可选照度门限。仅管理由这条规则打开的灯。"
   domain: automation
   input:

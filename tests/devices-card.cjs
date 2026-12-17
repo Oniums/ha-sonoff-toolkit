@@ -93,7 +93,7 @@ function setup() {
     connection: {
       connected: true,
       subscribeMessage: async (cb, msg) => {
-        if (msg.type !== "zha_quirks_lab/departures") throw Error("Bad feed");
+        if (msg.type !== "sonoff_toolkit/departures") throw Error("Bad feed");
         window.subscriptions++;
         window.depart = cb;
         cb([]);
@@ -127,7 +127,7 @@ function setup() {
       return { result: "ok" };
     },
   };
-  window.panel = document.createElement("zha-lab-panel");
+  window.panel = document.createElement("sonoff-toolkit-panel");
   document.body.append(panel);
   window.refresh = (patch = {}) => {
     window.h = { ...h, ...patch };
@@ -158,13 +158,19 @@ async function demo(t) {
   await page.evaluate(setup);
   return page;
 }
-const radar = "zha-lab-snzb06p24-card",
-  siren = "zha-lab-snzb09p-card";
+const radar = "sonoff-toolkit-snzb06p24-card",
+  siren = "sonoff-toolkit-snzb09p-card";
 
 test("automatic panel, manual visibility, rejoin, duplicate suffixes and offline devices", async (t) => {
   const p = await demo(t),
-    list = p.locator("zha-lab-devices");
+    list = p.locator("sonoff-toolkit-devices");
   assert.equal(await p.evaluate(() => customCards.length), 12);
+  assert.equal(
+    await p.evaluate(
+      () => customCards.find((c) => c.type === "sonoff-toolkit-devices")?.name,
+    ),
+    "Toolkit for SONOFF · 自动设备 / Auto devices",
+  );
   assert.equal(await list.locator(siren).count(), 2);
   assert.deepEqual(await list.locator(".identity").allTextContents(), [
     "玄关 · #ABCDEF",
@@ -176,12 +182,12 @@ test("automatic panel, manual visibility, rejoin, duplicate suffixes and offline
     assert.equal(await c.locator("header .device h2").count(), 1);
     assert.equal(await c.locator("header [role=status]").count(), 1);
     assert.equal(
-      await c.locator(".body > zha-lab-links:last-child").count(),
+      await c.locator(".body > sonoff-toolkit-links:last-child").count(),
       1,
     );
   }
   await p.evaluate(() => {
-    window.manual = document.createElement("zha-lab-snzb09p-card");
+    window.manual = document.createElement("sonoff-toolkit-snzb09p-card");
     manual.id = "manual";
     manual.setConfig({ device: "first" });
     document.body.append(manual);
@@ -244,12 +250,12 @@ test("create and review HA rules from both products, scope to selected devices",
   await r.locator("#action").selectOption("turn_on");
   await r.locator("#create").click();
   assert.deepEqual(await p.evaluate(() => writes), []);
-  await r.locator("zha-lab-links #back").click();
+  await r.locator("sonoff-toolkit-links #back").click();
   await r.locator("#create").click();
   await r.locator("#confirm").click();
   const [method, path, rule] = await p.evaluate(() => writes[0]);
   assert.equal(method, "POST");
-  assert.match(path, /^config\/automation\/config\/zha_lab_[0-9a-f]{32}$/);
+  assert.match(path, /^config\/automation\/config\/sonoff_toolkit_[0-9a-f]{32}$/);
   assert.deepEqual(rule.triggers, [
     {
       trigger: "state",
@@ -276,7 +282,7 @@ test("create and review HA rules from both products, scope to selected devices",
     window.reject = false;
     refresh({ user: { is_admin: false } });
   });
-  assert.ok(await s.locator("zha-lab-links").isHidden());
+  assert.ok(await s.locator("sonoff-toolkit-links").isHidden());
 });
 
 test("ZHA capability filtering, confirmed binding and unbinding, compact layout", async (t) => {
@@ -318,7 +324,7 @@ test("automatic card retains an open draft, scopes each action and never retarge
   const p = await demo(t);
   await p.evaluate(() => {
     panel.remove();
-    window.group = document.createElement("zha-lab-devices");
+    window.group = document.createElement("sonoff-toolkit-devices");
     group.setConfig({});
     group.hass = h;
     document.body.append(group);
@@ -339,14 +345,14 @@ test("automatic card retains an open draft, scopes each action and never retarge
     ["switch", "turn_on", { entity_id: "switch.second" }],
   ]);
   await p.evaluate(() => depart(["radar", "first", "second"]));
-  assert.ok(await p.locator("zha-lab-devices").isHidden());
+  assert.ok(await p.locator("sonoff-toolkit-devices").isHidden());
   await p.evaluate(() => depart(["first"]));
   assert.equal(await devices.count(), 1);
   assert.equal(await devices.first().evaluate((c) => c.deviceId), "second");
   await p.evaluate(() => {
     group.preview = true;
   });
-  assert.ok(await devices.first().locator("zha-lab-links").isHidden());
+  assert.ok(await devices.first().locator("sonoff-toolkit-links").isHidden());
   const alarm = devices.first().locator("#alarm");
   assert.ok(await alarm.isDisabled());
   await alarm.evaluate((btn) => {

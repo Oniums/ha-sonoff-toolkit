@@ -111,7 +111,7 @@ function setup(models) {
   add(null, "input_boolean.away", "off", null, null, {
     friendly_name: "离家布防",
   });
-  const panel = document.createElement("zha-lab-panel");
+  const panel = document.createElement("sonoff-toolkit-panel");
   document.body.append(panel);
   window.h = {
     areas: { lounge: { name: "客厅" } },
@@ -181,7 +181,7 @@ async function demo(t) {
   await p.evaluate(setup, models);
   return p;
 }
-const tag = (m) => "zha-lab-" + m.toLowerCase().replace("-", "") + "-card";
+const tag = (m) => "sonoff-toolkit-" + m.toLowerCase().replace("-", "") + "-card";
 async function submit(c) {
   await c.locator("#bp-create").click();
   await c.locator("#confirm").click();
@@ -338,9 +338,16 @@ test("light, contact, battery and siren templates generate reusable HA automatio
     assert.equal(method, "POST");
     assert.match(path, /^config\/automation\/config\//);
     assert.deepEqual(config.use_blueprint, {
-      path: `zha_quirks_lab/${key}-v1.yaml`,
+      path: `sonoff_toolkit/${key}-v1.yaml`,
       input: expected,
     });
+    assert.equal(
+      await p.evaluate(
+        (file) => window.templates[file]?.metadata?.source_url,
+        config.use_blueprint.path,
+      ),
+      `https://github.com/Oniums/ha-sonoff-toolkit/blob/main/custom_components/sonoff_toolkit/www/blueprints/${key}-v1.yaml`,
+    );
   }
   assert.equal(
     await p.evaluate(
@@ -358,7 +365,7 @@ test("conflicting templates, stale source and failed substitution cannot enable 
   await c.locator("#scenes").click();
   await p.evaluate(
     () =>
-      (templates["zha_quirks_lab/open-v1.yaml"] = {
+      (templates["sonoff_toolkit/open-v1.yaml"] = {
         metadata: { source_url: "local" },
       }),
   );

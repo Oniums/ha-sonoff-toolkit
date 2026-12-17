@@ -1,6 +1,15 @@
-# ZHA Quirks Lab 使用指南
+# Toolkit for SONOFF 使用指南
 
 [安装与支持型号](../README.md) · [推荐场景](#推荐场景) · [空间学习](#空间学习) · [报警器](#声光报警器) · [设备管理](#设备管理) · [常见问题](#常见问题)
+
+## 从旧版切换
+
+如果还在用 ZHA Quirks Lab（v0.6.1 及更早版本），请先备份 HA，记下手动添加的卡片和蓝图自动化。新旧集成不要同时启用。
+
+1. 到 **设置 → 设备与服务** 移除 **ZHA Quirks Lab**，保留 **Zigbee Home Automation（ZHA）** 和所有已配对设备。
+2. 在 **Marketplace** 卸载旧集成的安装文件，重启 HA。按[首次安装](../README.md#首次安装)从新地址安装并启用 **Toolkit for SONOFF**，再刷新浏览器。
+3. 侧栏会自动列出支持的设备。自建仪表盘上的旧卡片需要重新添加，或在卡片配置中把 `custom:zha-lab-` 前缀替换为 `custom:sonoff-toolkit-`，保留原来的设备 ID。
+4. 已保存的自动化仍可能引用 `zha_quirks_lab/` 下的蓝图。逐条检查，需改用新版时，先停用旧自动化，再通过 **推荐场景** 重建，避免重复触发。
 
 ## 接入方式
 
@@ -28,11 +37,11 @@
 
 | 蓝图 | 触发和动作 |
 | --- | --- |
-| [按键场景](../custom_components/zha_quirks_lab/www/blueprints/press-v1.yaml) | 选择 ZHA 提供的按键和手势，控制灯、开关、风扇，或启动场景、脚本。每种手势可单独保存。 |
-| [感应照明](../custom_components/zha_quirks_lab/www/blueprints/light-v1.yaml) | 检测到移动、有人或开门时开灯。持续无人或关门满设定时间后关灯，中途再次触发会重新计时。灯原本已开时跳过。 |
-| [门窗未关提醒](../custom_components/zha_quirks_lab/www/blueprints/open-v1.yaml) | 门窗连续打开达到设定时长后，在 HA 通知中心提醒。 |
-| [声光提醒](../custom_components/zha_quirks_lab/www/blueprints/alarm-v1.yaml) | 用门窗或人体传感器触发 SNZB-09P，沿用报警器的音量和时长。可选择布防助手。 |
-| [低电量提醒](../custom_components/zha_quirks_lab/www/blueprints/battery-v1.yaml) | 电量降到阈值以下时，在 HA 通知中心提醒。需要可用的电量实体。 |
+| [按键场景](../custom_components/sonoff_toolkit/www/blueprints/press-v1.yaml) | 选择 ZHA 提供的按键和手势，控制灯、开关、风扇，或启动场景、脚本。每种手势可单独保存。 |
+| [感应照明](../custom_components/sonoff_toolkit/www/blueprints/light-v1.yaml) | 检测到移动、有人或开门时开灯。持续无人或关门满设定时间后关灯，中途再次触发会重新计时。灯原本已开时跳过。 |
+| [门窗未关提醒](../custom_components/sonoff_toolkit/www/blueprints/open-v1.yaml) | 门窗连续打开达到设定时长后，在 HA 通知中心提醒。 |
+| [声光提醒](../custom_components/sonoff_toolkit/www/blueprints/alarm-v1.yaml) | 用门窗或人体传感器触发 SNZB-09P，沿用报警器的音量和时长。可选择布防助手。 |
+| [低电量提醒](../custom_components/sonoff_toolkit/www/blueprints/battery-v1.yaml) | 电量降到阈值以下时，在 HA 通知中心提醒。需要可用的电量实体。 |
 
 **声光提醒会启动真实报警器。** 未选布防助手时，每次触发传感器从关变为开都会启动报警器。保存前先核对目标设备、音量和时长。
 
@@ -101,6 +110,6 @@ SNZB-01M 可以给每个按键分配不同动作。SNZT-04P 的示例中，门�
 
 **固件为什么显示「—」？** 卡片优先显示 HA 设备登记的版本，再查同一设备的固件更新实体。两处都没有记录时显示「—」。
 
-**已经有同型号的 Quirk，会用哪一个？** 集成启动时，如果 ZHA 已为同一厂商和型号注册了专用规则，实验集成会保留已有规则。两个型号分别判断，不按脚本版本号比较。已有适配缺少某项实体时，卡片对应功能也会受限。
+**已经有同型号的 Quirk，会用哪一个？** 集成启动时，如果 ZHA 已为同一厂商和型号注册了专用规则，Toolkit for SONOFF 会保留已有规则。两个型号分别判断，不按脚本版本号比较。已有适配缺少某项实体时，卡片对应功能也会受限。
 
-**怎么回退？** 先备份自动化，移除 ZHA Quirks Lab 集成，再从 Marketplace 移除安装文件并重启 HA。ZHA 会按剩余规则识别设备。检查相关自动化引用的实体是否仍可用。
+**怎么回退？** 先备份自动化，移除 Toolkit for SONOFF 集成，再从 Marketplace 移除安装文件并重启 HA。ZHA 会按剩余规则识别设备。检查相关自动化引用的实体是否仍可用。

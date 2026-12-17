@@ -1,5 +1,5 @@
 blueprint:
-  name: "ZHA Quirks Lab · 低电量提醒 / Low battery"
+  name: "Toolkit for SONOFF · 低电量提醒 / Low battery"
   description: "电量降至设定百分比以下时在 Home Assistant 通知中心提醒。"
   domain: automation
   input:
@@ -25,4 +25,4 @@ actions:
     data:
       title: 低电量 / Low battery
       message: "{{ trigger.to_state.name }} · {{ trigger.to_state.state }}% · {{ trigger.entity_id }}"
-      notification_id: "zha_lab_battery_{{ trigger.entity_id }}"
+      notification_id: "sonoff_toolkit_battery_{{ trigger.entity_id }}"

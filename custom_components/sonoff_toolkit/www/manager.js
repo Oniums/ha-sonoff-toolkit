@@ -388,5 +388,5 @@ async function maintenance(m, run) {
     "red",
   );
 }
-if (!customElements.get("zha-lab-manager"))
-  customElements.define("zha-lab-manager", Manager);
+if (!customElements.get("sonoff-toolkit-manager"))
+  customElements.define("sonoff-toolkit-manager", Manager);

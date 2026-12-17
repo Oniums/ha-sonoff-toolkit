@@ -1,10 +1,10 @@
-# ZHA Quirks Lab 开发与验证
+# Toolkit for SONOFF 开发与验证
 
-[返回首页](../README.md) · [使用指南](guide.md) · [卡片源码](../custom_components/zha_quirks_lab/www) · [设备适配](../custom_components/zha_quirks_lab/quirks)
+[返回首页](../README.md) · [使用指南](guide.md) · [卡片源码](../custom_components/sonoff_toolkit/www) · [设备适配](../custom_components/sonoff_toolkit/quirks)
 
 ## 新卡片的结构约束
 
-下文的 `www/` 指 [`custom_components/zha_quirks_lab/www/`](../custom_components/zha_quirks_lab/www)。
+下文的 `www/` 指 [`custom_components/sonoff_toolkit/www/`](../custom_components/sonoff_toolkit/www)。
 
 - 在 `www/dashboard.js` 导入型号模块，用 `shared.js` 的 `register` 注册唯一型号、卡片类型和显示文案。注册后，单卡选择器、侧边栏和自动设备卡共用同一套型号匹配规则。
 - 继承 `DeviceCard`。静态 `layout` 提供设备插图 `art`、型号操作区 `body` 和局部样式 `css`。公共模板负责卡头、区域、唯一标识、状态、读数、管理入口和底部工具。型号样式只作用于本型号的操作区。设备名称和实体值通过 `textContent` 填入。
@@ -17,7 +17,7 @@
 
 The automated tests exercise device matching, firmware-dependent presets, alarm commands and reports, battery behavior, registration ownership and the decision to reload ZHA. The README and user guide show controls from v0.6.1 connected to real Home Assistant entities. The screenshots omit device identifiers and household state. Verify commands, automation execution, entity migration and radio behavior separately on the intended hardware.
 
-The SNZB-06P24 handler and tests adapt [zigpy/zha-device-handlers PR 4907](https://github.com/zigpy/zha-device-handlers/pull/4907) at [8a32f52](https://github.com/Oniums/zha-device-handlers/commit/8a32f52c39d11fb9085051da4ea0484387baa002). The lab correlates start and result frames to the current session, exposes zone reports separately from enable switches and bundles a dashboard card. The tests exercise the ZHA entities with simulated Zigbee traffic and the cards in Chromium with a simulated Home Assistant registry.
+The SNZB-06P24 handler and tests adapt [zigpy/zha-device-handlers PR 4907](https://github.com/zigpy/zha-device-handlers/pull/4907) at [8a32f52](https://github.com/Oniums/zha-device-handlers/commit/8a32f52c39d11fb9085051da4ea0484387baa002). The toolkit correlates start and result frames to the current session, exposes zone reports separately from enable switches and bundles a dashboard card. The tests exercise the ZHA entities with simulated Zigbee traffic and the cards in Chromium with a simulated Home Assistant registry.
 
 The SNZB-09P handler and device tests come from [zigpy/zha-device-handlers PR 5136](https://github.com/zigpy/zha-device-handlers/pull/5136), commit [957545d](https://github.com/Oniums/zha-device-handlers/commit/957545d5c31c8b7604839555260addc3eeed4cec). The packaging adaptation builds the entries in an isolated registry so enabling and disabling the integration controls their lifetime. The original project and this distribution use the [Apache License 2.0](../LICENSE).
 

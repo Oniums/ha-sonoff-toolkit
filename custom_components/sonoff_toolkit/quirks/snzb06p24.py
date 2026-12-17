@@ -1,6 +1,6 @@
 """SNZB-06P24 quirk adapted from zigpy/zha-device-handlers #4907.
 
-Lab additions: isolated registration, zone reports and correlated learning sessions.
+Toolkit additions: isolated registration, zone reports and correlated learning sessions.
 """
 
 import asyncio
@@ -367,7 +367,7 @@ SONOFF_SNZB06P24 = (
         fallback_name="Fine-tune sensitivity",
     )
     # Read the shared mask on startup as well as on pairing. Existing devices
-    # can join the lab after ZHA has already configured them.
+    # can join the toolkit after ZHA has already configured them.
     .sensor(
         attribute_name=SonoffSNZB06P24FC11Cluster.AttributeDefs.zone_enable.name,
         cluster_id=SonoffSNZB06P24FC11Cluster.cluster_id,

@@ -1,4 +1,4 @@
-"""SNZB-06P24 tests adapted from zigpy/zha-device-handlers #4907 for the lab."""
+"""SNZB-06P24 tests adapted from zigpy/zha-device-handlers #4907 for the toolkit."""
 
 import asyncio
 from unittest import mock
@@ -9,7 +9,7 @@ from zigpy.zcl import ClusterType, foundation
 
 from zigpy.zcl import AttributeUpdatedEvent
 
-from custom_components.zha_quirks_lab.quirks.snzb06p24 import (
+from custom_components.sonoff_toolkit.quirks.snzb06p24 import (
     SonoffSNZB06P24FC11Cluster,
     SonoffSNZB06P24LocalCluster,
     SpatialLearningSubCommand,
@@ -609,7 +609,7 @@ def test_zone_reports_are_independent_of_switches(snzb06p24, wire_type):
 
 async def test_zha_radar_card_contract(zigpy_device_from_v2_quirk):
     """Exercise actual ZHA platform entities, with only the radio mocked."""
-    from custom_components.zha_quirks_lab.quirks import SONOFF_SNZB06P24
+    from custom_components.sonoff_toolkit.quirks import SONOFF_SNZB06P24
 
     raw = zigpy_device_from_v2_quirk(
         "SONOFF",

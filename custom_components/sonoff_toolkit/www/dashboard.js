@@ -3,7 +3,7 @@ import { chinese, transport, model } from "./identity.js";
 import "./sensor-cards.js";
 import "./snzb09p-card.js";
 import "./snzb06p24-card.js";
-const type = "zha-lab-devices";
+const type = "sonoff-toolkit-devices";
 const gap = 16;
 const rowHeight = 4;
 class DeviceList extends MembershipElement {
@@ -105,14 +105,14 @@ class DeviceList extends MembershipElement {
   }
 }
 
-class LabPanel extends HTMLElement {
+class ToolkitPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = `<style>
  :host{display:block;height:100%;overflow:auto;color:var(--primary-text-color);background:var(--primary-background-color)}
  header{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px;background:var(--app-header-background-color,var(--card-background-color));color:var(--app-header-text-color,var(--primary-text-color));font-size:20px}
- zha-lab-devices{margin:auto;padding:clamp(10px,2vw,28px)}
- </style><header><ha-menu-button></ha-menu-button>ZHA Quirks Lab</header><zha-lab-devices panel></zha-lab-devices>`;
+ sonoff-toolkit-devices{margin:auto;padding:clamp(10px,2vw,28px)}
+ </style><header><ha-menu-button></ha-menu-button>Toolkit for SONOFF</header><sonoff-toolkit-devices panel></sonoff-toolkit-devices>`;
   }
   set hass(hass) {
     this.shadowRoot.querySelector("ha-menu-button").hass = hass;
@@ -124,10 +124,10 @@ class LabPanel extends HTMLElement {
 }
 if (!customElements.get(type)) {
   customElements.define(type, DeviceList);
-  customElements.define("zha-lab-panel", LabPanel);
+  customElements.define("sonoff-toolkit-panel", ToolkitPanel);
   (window.customCards ??= []).push({
     type,
-    name: "ZHA Quirks Lab · 自动设备 / Auto devices",
+    name: "Toolkit for SONOFF · 自动设备 / Auto devices",
     description: "自动显示支持的设备 · Show supported ZHA and Matter devices",
     preview: false,
   });

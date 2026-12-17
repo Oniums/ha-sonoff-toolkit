@@ -11,7 +11,7 @@ from zigpy.zcl import ClusterType
 from zigpy.zcl.clusters.general import Basic, Ota
 from zigpy.zdo.types import NodeDescriptor
 
-from custom_components.zha_quirks_lab.quirks import register_entries
+from custom_components.sonoff_toolkit.quirks import register_entries
 
 
 @pytest.fixture

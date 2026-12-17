@@ -1,0 +1,6 @@
+{
+  "config": {
+    "step": {"user": {"title": "启用 Toolkit for SONOFF", "description": "这是由 Oniums 独立维护的非官方开源集成，维护者不代表 SONOFF。启用后可使用设备卡片和自动化蓝图。首次为已配对的 SNZB-09P 或 SNZB-06P24 应用适配规则时，ZHA 可能重载，期间 Zigbee 设备会短暂不可用。"}},
+    "abort": {"already_configured": "已配置 Toolkit for SONOFF。"}
+  }
+}

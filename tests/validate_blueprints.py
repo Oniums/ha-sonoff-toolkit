@@ -21,7 +21,7 @@ from homeassistant.util.yaml import parse_yaml
 
 ROOT = (
     Path(__file__).resolve().parents[1]
-    / "custom_components/zha_quirks_lab/www/blueprints"
+    / "custom_components/sonoff_toolkit/www/blueprints"
 )
 
 SAMPLES = {
@@ -74,7 +74,7 @@ async def validate(hass):
     }
     for name, cases in SAMPLES.items():
         file = ROOT / f"{name}-v1.yaml"
-        path = f"zha_quirks_lab/{file.name}"
+        path = f"sonoff_toolkit/{file.name}"
         text = await hass.async_add_executor_job(file.read_text)
         bp = Blueprint(
             parse_yaml(text),
@@ -149,7 +149,7 @@ async def check_reentry(hass):
         "test",
         {
             "alias": "demo",
-            "use_blueprint": {"path": "zha_quirks_lab/light-v1.yaml", "input": sample},
+            "use_blueprint": {"path": "sonoff_toolkit/light-v1.yaml", "input": sample},
         },
     )
     act = Script(hass, cfg["actions"], "motion light", "automation")

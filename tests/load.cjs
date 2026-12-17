@@ -2,9 +2,9 @@ const path = require("node:path");
 module.exports = async function loadCards(page, file = "dashboard.js") {
   const dir = path.resolve(
     __dirname,
-    "../custom_components/zha_quirks_lab/www",
+    "../custom_components/sonoff_toolkit/www",
   );
-  await page.route("https://lab.test/**", (route) => {
+  await page.route("https://toolkit.test/**", (route) => {
     const filename = path.basename(new URL(route.request().url()).pathname);
     if (filename.endsWith(".yaml"))
       return route.fulfill({
@@ -21,7 +21,7 @@ module.exports = async function loadCards(page, file = "dashboard.js") {
       contentType: "text/html",
     });
   });
-  await page.goto("https://lab.test/");
+  await page.goto("https://toolkit.test/");
   await page.evaluate(async (src) => {
     await import(src);
     await import(src + "?second");

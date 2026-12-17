@@ -44,9 +44,9 @@ const isButton = (d) => ["SNZB-01P", "SNZB-01M"].includes(model(d));
 // Use versioned names so updates never silently replace a blueprint behind existing rules.
 async function install(h, key, input, check) {
   const file = key + "-v1.yaml",
-    path = "zha_quirks_lab/" + file;
+    path = "sonoff_toolkit/" + file;
   const source_url =
-    "https://github.com/Oniums/zha-quirks-lab/blob/main/custom_components/zha_quirks_lab/www/blueprints/" +
+    "https://github.com/Oniums/ha-sonoff-toolkit/blob/main/custom_components/sonoff_toolkit/www/blueprints/" +
     file;
   const domain = "automation";
   const list = await h.callWS({ type: "blueprint/list", domain });

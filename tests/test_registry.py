@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from zha.quirks import DeviceRegistry, QUIRK_REGISTRY_ENTRY_ATTR
 
-from custom_components.zha_quirks_lab.quirks import (
+from custom_components.sonoff_toolkit.quirks import (
     ENTRIES, needs_reload, register_entries, unregister_entries,
 )
 

@@ -10,7 +10,7 @@ from homeassistant.loader import async_get_integration
 from .const import DOMAIN
 from .membership import async_track_departures
 
-PANEL = "zha-quirks-lab"
+PANEL = "sonoff-toolkit"
 
 
 async def async_register_card(hass, entry):
@@ -35,8 +35,8 @@ async def async_register_card(hass, entry):
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL,
-            webcomponent_name="zha-lab-panel",
-            sidebar_title="ZHA Quirks Lab",
+            webcomponent_name="sonoff-toolkit-panel",
+            sidebar_title="Toolkit for SONOFF",
             sidebar_icon="mdi:zigbee",
             module_url=url,
         )

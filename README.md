@@ -1,10 +1,10 @@
-# ZHA Quirks Lab
+# Toolkit for SONOFF
 
 > **非官方集成** · 本项目由 Oniums 独立维护，采用 [Apache 2.0](LICENSE) 许可证开源。维护者不代表 SONOFF，文中的品牌和型号仅用于说明设备兼容性。
 
-[在 Marketplace 安装](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=zha-quirks-lab&category=integration) · [启用集成](https://my.home-assistant.io/redirect/config_flow_start/?domain=zha_quirks_lab) · [使用指南](docs/guide.md) · [English](#english-quick-start)
+[在 Marketplace 安装](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration) · [启用集成](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit) · [使用指南](docs/guide.md) · [English](#english-quick-start)
 
-在 Home Assistant 里配对设备后，**ZHA Quirks Lab** 会在侧栏自动显示设备卡片。点选色块就能调整检测区间，展开报警设置就能选音色、调音量。
+在 Home Assistant 里配对设备后，**Toolkit for SONOFF** 会在侧栏自动显示设备卡片。点选色块就能调整检测区间，展开报警设置就能选音色、调音量。
 
 目前支持 **11 款 SONOFF 设备**，提供 **5 个自动化蓝图**。
 
@@ -19,13 +19,15 @@
 
 请先在 **Home Assistant 2026.12.2 或更新版本** 中配置 **Zigbee Home Automation（ZHA）**。
 
-1. [打开 Marketplace 安装页](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=zha-quirks-lab&category=integration)，确认仓库和社区集成提示，点击 **安装**。
-2. 按提示重启 HA，再[启用 ZHA Quirks Lab](https://my.home-assistant.io/redirect/config_flow_start/?domain=zha_quirks_lab)。首次应用适配脚本时，ZHA 可能重载，同一协调器下的设备会短暂不可用。
-3. 刷新浏览器，打开侧栏的 **ZHA Quirks Lab**。已配对的设备无需重新添加，也不用复制文件、修改 YAML 或手动添加 JavaScript 资源。
+1. [打开 Marketplace 安装页](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration)，确认仓库和社区集成提示，点击 **安装**。
+2. 按提示重启 HA，再[启用 Toolkit for SONOFF](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit)。首次应用适配脚本时，ZHA 可能重载，同一协调器下的设备会短暂不可用。
+3. 刷新浏览器，打开侧栏的 **Toolkit for SONOFF**。已配对的设备无需重新添加，也不用复制文件、修改 YAML 或手动添加 JavaScript 资源。
 
-如果安装链接打不开，在 **设置 → Marketplace → 从链接添加** 粘贴 `https://github.com/Oniums/zha-quirks-lab`，类型选 **集成（Integration）**。如出现 **Connect GitHub**，按页面提示授权。
+如果安装链接打不开，在 **设置 → Marketplace → 从链接添加** 粘贴 `https://github.com/Oniums/ha-sonoff-toolkit`，类型选 **集成（Integration）**。如出现 **Connect GitHub**，按页面提示授权。
 
-**更新** 时，在 Marketplace 安装新版集成，按提示重启 HA 并刷新浏览器。仅修改 GitHub 上的脚本不会改变已安装的版本。
+**从 ZHA Quirks Lab 切换**　v0.7.0 起，集成标识改为 `sonoff_toolkit`。请先按[切换步骤](docs/guide.md#从旧版切换)移除旧集成，再安装新版。保留 ZHA 和已配对的设备。
+
+**后续更新**　在 Marketplace 安装新版集成，按提示重启 HA 并刷新浏览器。仅修改 GitHub 上的脚本不会改变已安装的版本。
 
 ## 支持哪些设备
 
@@ -44,7 +46,7 @@
 
 打开可编辑的仪表盘，选择 **编辑 → 添加卡片 → 按卡片**。
 
-- **全部设备**　搜索 `ZHA Quirks Lab`，添加 **ZHA Quirks Lab · 自动设备 / Auto devices**。以后新配对的支持型号也会自动出现。
+- **全部设备**　搜索 `Toolkit for SONOFF`，添加 **Toolkit for SONOFF · 自动设备 / Auto devices**。以后新配对的支持型号也会自动出现。
 - **只放一台**　搜索完整型号，例如 `SNZB-09P`，按名称、区域和地址尾号选中设备，再点 **保存**。有多台同型号设备时，每台可以单独放置。
 
 搜索结果只有「手动」时，先确认集成已启用，再强制刷新浏览器。设备已出现但控件不可用时，先到 **设置 → 设备与服务 → 实体** 检查对应实体是否已启用。
@@ -69,10 +71,12 @@
 
 > **Unofficial integration** · Oniums maintains this project independently under the [Apache 2.0 license](LICENSE) and does not speak for SONOFF. Brand and model names identify compatible devices.
 
-ZHA Quirks Lab supports 11 SONOFF device models in Home Assistant. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
+Toolkit for SONOFF supports 11 SONOFF device models in Home Assistant. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
 
-1. Set up **ZHA** on **Home Assistant 2026.12.2 or later**. [Install from Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=zha-quirks-lab&category=integration), restart if prompted, then [enable the integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=zha_quirks_lab).
-2. Refresh your browser and open **ZHA Quirks Lab** in the sidebar. Already paired devices appear automatically. ZHA may briefly reload when applying a quirk for the first time.
-3. To use another dashboard, choose **Edit → Add card**. Search for `ZHA Quirks Lab` for the automatic list or a model such as `SNZB-06P24` for a single device.
+**Moving from ZHA Quirks Lab** · Starting with v0.7.0, the domain is `sonoff_toolkit`. Back up your configuration, remove the old integration and its files in Marketplace, then restart HA before installing the new integration. Keep ZHA and your paired devices. Re-add manual cards and review automations that reference old blueprints.
+
+1. Set up **ZHA** on **Home Assistant 2026.12.2 or later**. [Install from Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration), restart if prompted, then [enable the integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit).
+2. Refresh your browser and open **Toolkit for SONOFF** in the sidebar. Already paired devices appear automatically. ZHA may briefly reload when applying a quirk for the first time.
+3. To use another dashboard, choose **Edit → Add card**. Search for `Toolkit for SONOFF` for the automatic list or a model such as `SNZB-06P24` for a single device.
 
 If a control is missing, check the device’s enabled entities. For an existing SNZB-09P automation, check whether you need to replace the previous `siren` action with the new alarm `switch`. Install future updates through Marketplace and refresh after restarting.

@@ -1,8 +1,8 @@
-// SNZB-09P dashboard card, distributed with ZHA Quirks Lab.
+// SNZB-09P dashboard card, distributed with Toolkit for SONOFF.
 import { DeviceCard, register } from "./shared.js";
 const product = "SNZB-09P";
 (function registerCard() {
-  const type = "zha-lab-snzb09p-card";
+  const type = "sonoff-toolkit-snzb09p-card";
   if (customElements.get(type)) return;
 
   const fields = {

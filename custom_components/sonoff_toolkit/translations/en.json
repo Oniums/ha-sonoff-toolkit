@@ -1,0 +1,6 @@
+{
+  "config": {
+    "step": {"user": {"title": "Enable Toolkit for SONOFF", "description": "Oniums maintains this unofficial open-source integration independently and does not represent SONOFF. Enable device cards and automation blueprints. ZHA may reload once to apply a quirk to a paired SNZB-09P or SNZB-06P24. Your Zigbee devices may briefly be unavailable."}},
+    "abort": {"already_configured": "Toolkit for SONOFF is already configured."}
+  }
+}

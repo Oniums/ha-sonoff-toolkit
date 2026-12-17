@@ -1,4 +1,4 @@
-"""ZHA Quirks Lab config-entry lifecycle."""
+"""Toolkit for SONOFF config-entry lifecycle."""
 
 
 async def async_setup_entry(hass, entry):

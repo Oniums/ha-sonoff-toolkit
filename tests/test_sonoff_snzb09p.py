@@ -8,7 +8,7 @@ from zigpy.exceptions import DeliveryError
 from zigpy.zcl import ClusterType, foundation
 from zigpy.zcl.clusters.general import PowerConfiguration
 
-from custom_components.zha_quirks_lab.quirks.snzb09p import (
+from custom_components.sonoff_toolkit.quirks.snzb09p import (
     ALARM_STATE_MANUAL,
     ALARM_STATE_OFF,
     ALARM_STATE_SCENE,

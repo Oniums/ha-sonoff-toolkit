@@ -131,7 +131,7 @@ function setup(models) {
       throw Error(msg.type);
     },
   };
-  window.panel = document.createElement("zha-lab-panel");
+  window.panel = document.createElement("sonoff-toolkit-panel");
   document.body.append(panel);
   window.refresh = (patch) => {
     window.h = { ...h, ...patch };
@@ -217,7 +217,7 @@ test("sidebar and dashboard reflow under the shortest card while an alarm draft 
   await size(370);
   checkPacking(await boxes(p), 1);
   await p.evaluate(() => {
-    const list = panel.shadowRoot.querySelector("zha-lab-devices");
+    const list = panel.shadowRoot.querySelector("sonoff-toolkit-devices");
     list.removeAttribute("panel");
     document.body.append(list);
     panel.remove();
@@ -355,7 +355,7 @@ test("narrow columns, long device names and expanded settings keep all controls 
   const p = await demo(t, models.length);
   const issues = await p.evaluate(async () => {
     const result = [];
-    const list = panel.shadowRoot.querySelector("zha-lab-devices");
+    const list = panel.shadowRoot.querySelector("sonoff-toolkit-devices");
     const cards = [...list.cards.values()];
     cards[0].shadowRoot.querySelector("details").open = true;
     const devices = {
@@ -372,7 +372,7 @@ test("narrow columns, long device names and expanded settings keep all controls 
         for (const card of cards) card.style.width = width + "px";
         for (const card of cards) {
           const root = card.shadowRoot;
-          const nav = root.querySelector("zha-lab-links").shadowRoot;
+          const nav = root.querySelector("sonoff-toolkit-links").shadowRoot;
           for (const node of [
             ...root.querySelectorAll(
               "ha-card, header, .body, .metric, .settings, .adjust, .line, .insight, .setting, .status",
@@ -407,7 +407,7 @@ test("narrow columns, long device names and expanded settings keep all controls 
 test("manual cards and the list share live readings, hide admin tools and disable preview commands", async (t) => {
   const p = await demo(t);
   await p.evaluate(() => {
-    const list = panel.shadowRoot.querySelector("zha-lab-devices");
+    const list = panel.shadowRoot.querySelector("sonoff-toolkit-devices");
     window.manual = document.createElement(list.cards.get("sample0").localName);
     manual.setConfig({ device: "sample0" });
     manual.hass = h;
@@ -424,16 +424,16 @@ test("manual cards and the list share live readings, hide admin tools and disabl
     "91%",
   ]);
   assert.equal(
-    await p.locator("#manage:visible, zha-lab-links:visible").count(),
+    await p.locator("#manage:visible, sonoff-toolkit-links:visible").count(),
     0,
   );
   await p.evaluate(() => {
     refresh({ user: { is_admin: true } });
-    panel.shadowRoot.querySelector("zha-lab-devices").preview = true;
+    panel.shadowRoot.querySelector("sonoff-toolkit-devices").preview = true;
     manual.preview = true;
   });
   assert.equal(
-    await p.locator("#manage:visible, zha-lab-links:visible").count(),
+    await p.locator("#manage:visible, sonoff-toolkit-links:visible").count(),
     0,
   );
   assert.equal(

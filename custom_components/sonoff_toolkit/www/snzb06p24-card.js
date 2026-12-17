@@ -1,9 +1,9 @@
-// SNZB-06P24 spatial learning card bundled with ZHA Quirks Lab.
+// SNZB-06P24 spatial learning card bundled with Toolkit for SONOFF.
 import { DeviceCard, register } from "./shared.js";
 import { candidates } from "./identity.js";
 const product = "SNZB-06P24";
 (function registerRadar() {
-  const type = "zha-lab-snzb06p24-card";
+  const type = "sonoff-toolkit-snzb06p24-card";
   if (customElements.get(type)) return;
   const css = `
   :host{--cta:#1768df;--wash:color-mix(in srgb,var(--blue) 6%,var(--paper));--mint:color-mix(in srgb,var(--green) 13%,var(--paper))}
@@ -609,7 +609,7 @@ const product = "SNZB-06P24";
         this.setPresence(el, s.presence?.state);
         el.hidden = !valid || (session && el.id === "presence");
       }
-      this.$("zha-lab-links").hidden =
+      this.$("sonoff-toolkit-links").hidden =
         !main || !active || this.preview || !hass.user?.is_admin;
       this.$(".prep").hidden = !valid || this.view !== "prep";
       this.$(".learning").hidden = !valid || !session;

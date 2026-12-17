@@ -1,5 +1,5 @@
 blueprint:
-  name: "ZHA Quirks Lab · 按键场景 / Button actions"
+  name: "Toolkit for SONOFF · 按键场景 / Button actions"
   description: "选择 ZHA 设备提供的按键触发器，再选择要执行的动作。每个按键和手势都可以单独使用此蓝图。"
   domain: automation
   input:

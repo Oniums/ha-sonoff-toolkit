@@ -81,7 +81,7 @@ function setup() {
     connection: {
       connected: true,
       subscribeMessage: async (cb, msg) => {
-        if (msg.type === "zha_quirks_lab/departures") {
+        if (msg.type === "sonoff_toolkit/departures") {
           window.depart = cb;
           cb([]);
           return () => {};
@@ -168,7 +168,7 @@ function setup() {
       writes.push(args);
     },
   };
-  window.panel = document.createElement("zha-lab-panel");
+  window.panel = document.createElement("sonoff-toolkit-panel");
   document.body.append(panel);
   window.refresh = (patch) => {
     window.h = { ...h, ...patch };
@@ -200,12 +200,12 @@ async function demo(t) {
 }
 const target = "00:11:22:33:44:55:12:00";
 const current = (p) =>
-  p.locator("zha-lab-panel zha-lab-snzb06p24-card").first();
+  p.locator("sonoff-toolkit-panel sonoff-toolkit-snzb06p24-card").first();
 const writes = (p) => p.evaluate(() => writes);
 async function open(p) {
   const c = current(p);
   await c.locator("#manage").click();
-  const dialog = c.locator("zha-lab-manager dialog");
+  const dialog = c.locator("sonoff-toolkit-manager dialog");
   await dialog.locator(".summary").waitFor();
   return dialog;
 }
@@ -241,7 +241,7 @@ test("admin management is on demand, device-scoped, localized and mobile friendl
   }
   await d.locator("#close").click();
   await p.evaluate(() => refresh({ language: "en" }));
-  const matter = p.locator("zha-lab-snzt03p-card");
+  const matter = p.locator("sonoff-toolkit-snzt03p-card");
   await matter.locator("#manage").click();
   assert.equal(await matter.locator("#tab-clusters").count(), 0);
   assert.equal(await matter.locator("#tab-network").count(), 0);
@@ -341,7 +341,7 @@ test("cluster commands and writes cannot cross devices or survive departure", as
   ]);
   await d.locator("#send-command").click();
   await p.evaluate(() => depart(["node0"]));
-  assert.equal(await p.locator("zha-lab-manager").count(), 0);
+  assert.equal(await p.locator("sonoff-toolkit-manager").count(), 0);
   assert.equal((await writes(p)).length, 1);
 });
 test("viewing another neighbor never retargets maintenance, removal requires exact identity", async (t) => {
@@ -391,13 +391,13 @@ test("viewing another neighbor never retargets maintenance, removal requires exa
     "remove",
     { ieee: target },
   ]);
-  assert.equal(await p.locator("zha-lab-snzb06p24-card").count(), 2);
+  assert.equal(await p.locator("sonoff-toolkit-snzb06p24-card").count(), 2);
 });
 test("a manual card in preview, a changed identity and a departure during confirmation never send a request", async (t) => {
   const p = await demo(t);
   const card = p.locator("#standalone");
   await p.evaluate(() => {
-    const c = document.createElement("zha-lab-snzb06p24-card");
+    const c = document.createElement("sonoff-toolkit-snzb06p24-card");
     c.id = "standalone";
     c.preview = true;
     c.setConfig({ device: "node0" });
@@ -412,7 +412,7 @@ test("a manual card in preview, a changed identity and a departure during confir
   await card.locator("#tab-maintenance").click();
   await card.locator("#delete").click();
   await card.evaluate((c) => c.setConfig({ device: "node1" }));
-  assert.equal(await card.locator("zha-lab-manager").count(), 0);
+  assert.equal(await card.locator("sonoff-toolkit-manager").count(), 0);
   const d = await open(p);
   await d.locator("#tab-maintenance").click();
   await d.locator("#delete").click();
@@ -429,18 +429,18 @@ test("a manual card in preview, a changed identity and a departure during confir
     depart(["node0"]);
     window.reply();
   });
-  assert.equal(await p.locator("zha-lab-manager").count(), 0);
+  assert.equal(await p.locator("sonoff-toolkit-manager").count(), 0);
   assert.deepEqual(await writes(p), []);
 });
 test("Matter removal stays in HA and end devices cannot open a pairing window", async (t) => {
   const p = await demo(t);
-  const siren = p.locator("zha-lab-snzb09p-card");
+  const siren = p.locator("sonoff-toolkit-snzb09p-card");
   await siren.locator("#manage").click();
   await siren.locator("#tab-maintenance").click();
   await siren.locator("#delete").waitFor();
   assert.equal(await siren.locator("#permit").count(), 0);
   await siren.locator("#close").click();
-  const c = p.locator("zha-lab-snzt03p-card");
+  const c = p.locator("sonoff-toolkit-snzt03p-card");
   await c.locator("#manage").click();
   await c.locator("#tab-maintenance").click();
   await c.locator("#delete").click();

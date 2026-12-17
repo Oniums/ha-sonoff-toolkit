@@ -44,7 +44,7 @@ function label(h, e) {
 }
 function freshId() {
   return (
-    "zha_lab_" +
+    "sonoff_toolkit_" +
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
       n.toString(16).padStart(2, "0"),
     ).join("")
@@ -495,5 +495,5 @@ class Links extends HTMLElement {
     return link;
   }
 }
-if (!customElements.get("zha-lab-links"))
-  customElements.define("zha-lab-links", Links);
+if (!customElements.get("sonoff-toolkit-links"))
+  customElements.define("sonoff-toolkit-links", Links);

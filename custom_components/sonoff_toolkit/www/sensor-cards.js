@@ -275,7 +275,7 @@ for (const [product, kind] of Object.entries(catalog)) {
   }
   register(
     product,
-    `zha-lab-${product.replace("-", "").toLowerCase()}-card`,
+    `sonoff-toolkit-${product.replace("-", "").toLowerCase()}-card`,
     ProductCard,
     { name: `${product} · ${en}`, description: `${zh} · ${en}`, preview: true },
   );

@@ -1,4 +1,4 @@
-"""Exercise lab departure tracking with the ZHA event dispatcher, without a radio."""
+"""Exercise toolkit departure tracking with the ZHA event dispatcher, without a radio."""
 
 from types import SimpleNamespace
 
@@ -7,7 +7,7 @@ from zha.event import EventBase
 from zigpy.util import ListenableMixin
 from datetime import UTC, datetime, timedelta
 
-from custom_components.zha_quirks_lab.membership import Departures
+from custom_components.sonoff_toolkit.membership import Departures
 
 
 class RawDevice(ListenableMixin):

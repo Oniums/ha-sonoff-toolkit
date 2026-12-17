@@ -1,4 +1,4 @@
-"""Manage the model-specific entries owned by this experiment."""
+"""Manage the model-specific entries owned by the toolkit."""
 
 from zha.quirks import DEVICE_REGISTRY, QUIRK_REGISTRY_ENTRY_ATTR, DeviceMatch
 

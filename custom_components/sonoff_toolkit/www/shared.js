@@ -28,7 +28,7 @@ function watch(connection, listener) {
           feed.ids = new Set(ids);
           for (const notify of [...feed.listeners]) notify(feed.ids);
         },
-        { type: "zha_quirks_lab/departures" },
+        { type: "sonoff_toolkit/departures" },
       )
       .catch(() => {
         feeds.delete(connection);
@@ -163,12 +163,12 @@ class DeviceCard extends MembershipElement {
  <div class="hint" id="hint" hidden></div>
  <div class="metrics">${markup}</div>
  ${body}
- <zha-lab-links></zha-lab-links>
+ <sonoff-toolkit-links></sonoff-toolkit-links>
  </div></ha-card>`;
     this.$ = (s) => this.shadowRoot.querySelector(s);
     this.$("#manage").onclick = () => {
       if (!this.canManage() || this.manager?.isConnected) return;
-      this.manager = document.createElement("zha-lab-manager");
+      this.manager = document.createElement("sonoff-toolkit-manager");
       this.shadowRoot.append(this.manager);
       this.manager.open(this);
     };
@@ -253,7 +253,7 @@ class DeviceCard extends MembershipElement {
     manage.title = chinese(h) ? "设备管理" : "Manage device";
     manage.setAttribute("aria-label", manage.title);
     this.manager?.sync();
-    const tools = this.$("zha-lab-links");
+    const tools = this.$("sonoff-toolkit-links");
     tools.update(h, active && !this.preview ? d : null, this.left);
     if (!active || this.preview) {
       this.confirming = false;

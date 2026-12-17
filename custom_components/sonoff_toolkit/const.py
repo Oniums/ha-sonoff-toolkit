@@ -1,0 +1,1 @@
+DOMAIN = "sonoff_toolkit"

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const loadCards = require("./load.cjs");
 const { chromium } = require("playwright-core");
 function setup() {
-  const type = "zha-lab-snzb06p24-card";
+  const type = "sonoff-toolkit-snzb06p24-card";
   const Radar = customElements.get(type);
   const device = (id) => ({
     id,
