@@ -77,8 +77,12 @@ def verify(files: dict[str, bytes], expected: str) -> None:
     require(manifest["version"] == expected and bool(re.fullmatch(r"\d+\.\d+\.\d+(?:b\d+)?", expected)),
             "candidate version")
     require(manifest["domain"] == DOMAIN and manifest["config_flow"] is True and
-            manifest["dependencies"] == ["zha"] and manifest["after_dependencies"] == ["frontend"]
-            and not manifest.get("requirements"), "HA dependencies")
+            manifest["dependencies"] == ["zha"] and
+            manifest["after_dependencies"] == ["frontend", "http"] and
+            not manifest.get("requirements"), "HA dependencies")
+    require(manifest["categories"] == [
+        "sensors", "buttons_remotes", "security_safety.alarm_systems"
+    ], "Marketplace integration categories")
     require(hacs["homeassistant"] == "2026.12.2" and
             hacs["name"] == manifest["name"] == "Toolkit for SONOFF", "Marketplace metadata")
     require(manifest["documentation"] == REPO and manifest["issue_tracker"] == REPO + "/issues",

@@ -1,7 +1,8 @@
 {
   "domain": "sonoff_toolkit",
   "name": "Toolkit for SONOFF",
-  "after_dependencies": ["frontend"],
+  "after_dependencies": ["frontend", "http"],
+  "categories": ["sensors", "buttons_remotes", "security_safety.alarm_systems"],
   "codeowners": ["@Oniums"],
   "config_flow": true,
   "dependencies": ["zha"],
