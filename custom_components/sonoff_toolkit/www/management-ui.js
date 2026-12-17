@@ -59,7 +59,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#122
 header,nav,.row,.actions{display:flex;gap:10px;align-items:center}
 header{padding:20px 22px 16px}
 header .intro{flex:1;min-width:0}
-header svg{width:49px;height:50px;flex:none;filter:drop-shadow(0 3px 2px #21487518)}
+header :is(svg,img){object-fit:contain;width:49px;height:50px;flex:none;filter:drop-shadow(0 3px 2px #21487518)}
 header small{color:var(--mute);font-size:12px}
 header h2{font-size:19px;font-weight:650;margin:0;overflow-wrap:anywhere}
 header button{font-size:22px;border:0;padding:2px;min-width:38px;color:var(--mute)}
@@ -133,7 +133,7 @@ details[open] summary{margin-bottom:12px}
 .viewport [aria-pressed=true] rect{stroke:var(--blue)}
 @media(max-width:540px){
 dialog{border-radius:16px;max-height:95dvh}
-header{padding:12px 14px;gap:7px}header h2{font-size:16px}header svg{width:38px;height:40px}header small{font-size:11px}
+header{padding:12px 14px;gap:7px}header h2{font-size:16px}header :is(svg,img){object-fit:contain;width:38px;height:40px}header small{font-size:11px}
 nav{padding:0 6px}nav button{font-size:12px;flex-basis:25%;padding-inline:1px;overflow-wrap:anywhere}
 main,aside{padding:15px}section,aside,fieldset{gap:13px}
 .facts{gap:10px}.summary{gap:5px;padding:12px}.summary b{font-size:14px}.cols{grid-template-columns:minmax(0,1fr)}

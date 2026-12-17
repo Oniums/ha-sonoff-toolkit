@@ -1,6 +1,6 @@
 # Toolkit for SONOFF
 
-> **非官方集成** · 本项目由 Oniums 独立维护，采用 [Apache 2.0](LICENSE) 许可证开源。维护者不代表 SONOFF，文中的品牌和型号仅用于说明设备兼容性。
+> **非官方集成** · 本项目由 Oniums 独立维护，代码采用 [Apache 2.0](LICENSE) 许可证，[设备图片](custom_components/sonoff_toolkit/www/devices/NOTICE.md) 来自 Zigbee2MQTT，随集成离线提供。维护者不代表 SONOFF，文中的品牌和型号仅用于说明设备兼容性。
 
 [在 Marketplace 安装](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration) · [启用集成](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit) · [使用指南](docs/guide.md) · [English](#english-quick-start)
 
@@ -8,7 +8,7 @@
 
 目前支持 **11 款 SONOFF 设备**，提供 **5 个自动化蓝图**。设备多时，可以按房间、类型和电量筛选，把常用的几台加到收藏。
 
-**开发版 0.8.0b0** 还可以[修改已保存的按键动作](docs/guide.md#按键配置)、[排查自动化](docs/guide.md#排查自动化)、[查看信号趋势和固件、迁移设备设置](docs/guide.md#设备管理)。下面的安装链接指向已发布版本，功能以安装的版本为准。
+**0.8.0** 支持[修改已保存的按键动作](docs/guide.md#按键配置)、[排查自动化](docs/guide.md#排查自动化)、[查看信号趋势和固件、迁移设备设置](docs/guide.md#设备管理)。下面的安装链接指向已发布版本，功能以安装的版本为准。
 
 <p align="center">
   <img src="docs/snzb06p24-controls.png" alt="SNZB-06P24 的七段检测区间、灵敏度和空间学习入口" width="320" align="top">
@@ -80,7 +80,7 @@
 
 ## English quick start
 
-> **Unofficial integration** · Oniums maintains this project independently under the [Apache 2.0 license](LICENSE) and does not speak for SONOFF. Brand and model names identify compatible devices.
+> **Unofficial integration** · Oniums maintains this project independently under the [Apache 2.0 license](LICENSE) and does not speak for SONOFF. The bundled [device images](custom_components/sonoff_toolkit/www/devices/NOTICE.md) come from Zigbee2MQTT under a separate license. Brand and model names identify compatible devices.
 
 Toolkit for SONOFF supports 11 SONOFF device models in Home Assistant. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
 
@@ -98,11 +98,11 @@ If a control is missing, check the device’s enabled entities. For an existing 
 
 **Daily use** · Identify similar devices by name, area and suffix. Offline devices remain listed. A confirmed departure or deletion hides the card. If the device returns with a new HA ID, select it again on manual cards. Keep people outside the detection area during space learning and wait for the sensor’s result. A countdown alone cannot confirm success.
 
-**Button setup** · Administrators can open **Buttons** on a paired 01M or 01P. Choose a target and action for each gesture. Switch between the four 01M buttons without losing selections. The 01M supports up to 16 assignments. The 01P normally offers single, double and long presses. Only gestures reported by ZHA can be assigned. Choose **Review buttons → Save and enable** to save the filled rows as one automation. Blank rows are skipped. In the 0.8 beta, open Buttons to edit a recognized Toolkit rule in place or copy blank rows from the same model. Clearing the last assignment offers to delete that rule. **Test** sends a real action after confirmation. Edit custom rules in HA.
+**Button setup** · Administrators can open **Buttons** on a paired 01M or 01P. Choose a target and action for each gesture. Switch between the four 01M buttons without losing selections. The 01M supports up to 16 assignments. The 01P normally offers single, double and long presses. Only gestures reported by ZHA can be assigned. Choose **Review buttons → Save and enable** to save the filled rows as one automation. Blank rows are skipped. In 0.8.0, open Buttons to edit a recognized Toolkit rule in place or copy blank rows from the same model. Clearing the last assignment offers to delete that rule. **Test** sends a real action after confirmation. Edit custom rules in HA.
 
 **Administrators** · Open **Scenes** for sensor lighting, left-open alerts, siren alerts and low-battery notifications. Review the target before saving. Without an arming helper the siren can sound on every matching transition. If saving is interrupted, check **Settings → Automations & scenes** before retrying. Use **Automation** for custom rules, **Binding** for compatible ZHA pairs, and **⋮** for management. Read back written values. A submitted request does not confirm a device response. Matter devices have no Zigbee tools.
 
-**Management in the 0.8 beta** · Search by model, area or IEEE and pin favorites in this browser. Open **Automation → Execution traces** to review recent runs. Under **⋮**, **Health** uses ZHA snapshots and Recorder history. **Backup** can transfer supported settings between two devices of the same model and transport. Review the differences and recheck automation references manually. **Firmware** only reads HA update entities and version changes. It never installs firmware.
+**Management in 0.8.0** · Search by model, area or IEEE and pin favorites in this browser. Open **Automation → Execution traces** to review recent runs. Under **⋮**, **Health** uses ZHA snapshots and Recorder history. **Backup** can transfer supported settings between two devices of the same model and transport. Review the differences and recheck automation references manually. **Firmware** only reads HA update entities and version changes. It never installs firmware.
 
 **Languages** · English and Simplified Chinese, with a Spanish preview for setup and common controls. Untranslated labels fall back to English. The [offline compatibility guide](docs/development.md#compatibility-guide) can be built from the table above.
 

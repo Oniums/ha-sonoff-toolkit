@@ -209,7 +209,7 @@ test("all nine models use the shared frame, protocol, settings and identity", as
       await c.locator("header .kicker").textContent(),
       "SONOFF · " + m,
     );
-    assert.ok(await c.locator("header .product").isVisible());
+    await c.locator(`header > img[src$="/${m}.png"]`).waitFor();
     assert.match(await c.locator(".identity").textContent(), /#/);
     assert.equal(
       await c.locator("#binding").isVisible(),

@@ -119,7 +119,7 @@ test("SNZB-06P24 settings, seven zones and device-driven learning", async functi
     3,
   );
   assert.equal(await $("h2").textContent(), "客厅传感器");
-  assert.ok(await $("header svg.sensor").isVisible());
+  await $('header img[src$="/SNZB-06P24.png"]').waitFor();
   assert.equal(await $("#presence").textContent(), "有人");
   assert.equal(await $("#light").textContent(), "326 lx");
   assert.equal(await $(".zone").count(), 7);

@@ -1,3 +1,4 @@
+import { showDeviceImage } from "./device-image.js";
 import { localize } from "./locale.js";
 import { firmwarePage } from "./firmware.js";
 import { backup } from "./backup.js";
@@ -33,7 +34,7 @@ class Manager extends HTMLElement {
     const caption = t("设备管理", "Manage device");
     const close = button("×", () => this.close(), "", "close");
     close.setAttribute("aria-label", t("关闭", "Close"));
-    const art = owner.$("header svg")?.cloneNode(true);
+    const art = owner.$("header > :is(svg,img)")?.cloneNode(true);
     const header = el(
       "header",
       "",
@@ -46,6 +47,7 @@ class Manager extends HTMLElement {
       ),
       close,
     );
+    showDeviceImage(header, owner.constructor.product);
     this.nav = el("nav");
     this.tabs = {
       overview: [t("概览", "Overview"), overview],

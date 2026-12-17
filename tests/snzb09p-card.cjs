@@ -119,7 +119,7 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   const title = card.locator(".title");
   assert.equal(await title.innerText(), "声光报警器");
   assert.equal(await card.locator(".kicker").innerText(), "SONOFF · SNZB-09P");
-  assert.ok(await card.locator("svg.siren").isVisible());
+  await card.locator('header img[src$="/SNZB-09P.png"]').waitFor();
   assert.equal(await status.innerText(), "待机");
   assert.equal(await card.locator("#battery").innerText(), "86%");
   assert.equal(await card.locator("#tamper").innerText(), "已触发");
@@ -131,7 +131,12 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   await alarm.click();
   await alarm.click();
   assert.equal(await status.innerText(), "报警中");
-  assert.ok(await card.locator(".active .lens").isVisible());
+  assert.match(
+    await card
+      .locator(".active header > img")
+      .evaluate((el) => getComputedStyle(el).filter),
+    /255, 66, 75/,
+  );
   await alarm.click();
   assert.equal(await status.innerText(), "待机");
   assert.deepEqual(await page.evaluate(() => calls.slice(0, 2)), [

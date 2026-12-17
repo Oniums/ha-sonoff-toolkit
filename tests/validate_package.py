@@ -1,6 +1,7 @@
 """Build and inspect a local HA config-directory archive with no network access."""
 
 import argparse
+from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path, PurePosixPath
@@ -39,8 +40,35 @@ def check_png(data: bytes, size: int) -> None:
             and offset == len(data), "incomplete PNG")
 
 
+def check_pictures(files: dict[str, bytes]) -> None:
+    """Verify all offline product pictures and the accompanying license."""
+    prefix = BASE + "www/devices/"
+    inventory = files.get(prefix + "SHA256SUMS", b"").decode().splitlines()
+    expected = {"SNZB-01M.png",
+                "SNZB-01P.png",
+                "SNZB-03P.png",
+                "SNZB-03PR2.png",
+                "SNZT-03P.png",
+                "SNZB-04P.png",
+                "SNZB-04PR2.png",
+                "SNZT-04P.png",
+                "SNZB-06P.png",
+                "SNZB-06P24.png",
+                "SNZB-09P.png", "LICENSE"}
+    names = {path.removeprefix(prefix) for path in files if path.startswith(prefix)}
+    require(names == expected | {"NOTICE.md", "SHA256SUMS"}, "device image inventory")
+    require(b"GNU GENERAL PUBLIC LICENSE" in files[prefix + "LICENSE"]
+            and b"Koenkk/zigbee2mqtt.io" in files[prefix + "NOTICE.md"], "image attribution")
+    require(sorted(inventory) == sorted(
+        f"{sha256(files[prefix + name]).hexdigest()}  {name}" for name in expected
+    ), "device image checksum")
+    for name in expected - {"LICENSE"}:
+        check_png(files[prefix + name], 150 if name == "SNZB-01M.png" else 512)
+
+
 def verify(files: dict[str, bytes], expected: str) -> None:
     """Check only distributable paths, including imports relative to each module."""
+    check_pictures(files)
     for name, data in files.items():
         if name == "LICENSE":
             require(b"Apache License" in data, "license")
@@ -50,6 +78,7 @@ def verify(files: dict[str, bytes], expected: str) -> None:
         relative = name.removeprefix(BASE)
         require(name.startswith(BASE) and bool(re.fullmatch(
             r"(?:(?:quirks/)?[a-z_][a-z0-9_]*\.py|manifest\.json|translations/(?:en|zh-Hans|es)\.json"
+            r"|www/devices/(?:[A-Za-z0-9_-]+\.png|NOTICE\.md|LICENSE|SHA256SUMS)"
             r"|brand/icon(?:@2x)?\.png|www/[a-z0-9-]+\.js|www/blueprints/[a-z0-9-]+\.yaml)",
             relative)), f"unexpected package path {name}")
         if name.endswith(".png"):

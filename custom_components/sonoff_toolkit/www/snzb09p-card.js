@@ -106,6 +106,7 @@ const product = "SNZB-09P";
   </svg>`;
   const style = `
     .actions,.line,.switches,summary{display:flex;align-items:center;gap:10px}
+    .active header.header>img{filter:drop-shadow(0 0 5px #ff424b)}
     .active .lens{stroke:#ff3540;filter:drop-shadow(0 0 4px #ff424b)}
 
     button,select,input{font:inherit;color:inherit}

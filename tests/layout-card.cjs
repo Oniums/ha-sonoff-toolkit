@@ -664,3 +664,27 @@ test("Spanish regional locale covers all models and switches back to English wit
   );
   assert.equal(await p.locator("ha-card").count(), 11);
 });
+
+test("each header uses its local product image and falls back on PNG failure", async (t) => {
+  const page = await demo(t, models.length);
+  const photos = page.locator("ha-card header > img");
+  await photos.nth(models.length - 1).waitFor();
+  assert.deepEqual(
+    await photos.evaluateAll((imgs) =>
+      imgs.map((img) => img.naturalWidth > 0 && img.src),
+    ),
+    models.map((m) => `https://toolkit.test/devices/${m}.png`),
+  );
+  await page.locator("#manage").first().click();
+  await page.locator('dialog header img[src$="/SNZB-09P.png"]').waitFor();
+  await page.route("**/devices/*.png", (r) => r.abort());
+  const error = page.waitForEvent("requestfailed", (r) =>
+    r.url().endsWith("SNZB-09P.png"),
+  );
+  await page.evaluate(() => {
+    panel.remove();
+  });
+  await page.evaluate(setup, [models[0]]);
+  await error;
+  await page.locator("ha-card header > svg.siren").waitFor();
+});

@@ -1,3 +1,4 @@
+import { showDeviceImage } from "./device-image.js";
 import { localize } from "./locale.js";
 import {
   chinese,
@@ -115,7 +116,7 @@ header .status:before{content:"";width:8px;height:8px;border-radius:50%;backgrou
 @container(max-width:365px){header.header{gap:7px}header .status{padding:5px 8px}header .kicker{font-size:10px}}
 header .kicker{overflow-wrap:anywhere}
 @container(max-width:415px){header:lang(en) .kicker{font-size:10px;letter-spacing:.02em}header:lang(en) .status{font-size:12px;padding-inline:8px;gap:5px}header:lang(en) h2{font-size:16px}}
-header.header>svg{width:42px;height:46px;flex:none;display:block;margin-inline:-3px;filter:drop-shadow(0 3px 2px #21487522)}
+header.header>:is(svg,img){object-fit:contain;width:42px;height:46px;flex:none;display:block;margin-inline:-3px;filter:drop-shadow(0 3px 2px #21487522)}
 header .status{line-height:1.5}
 header .status[data-state=ready],header .status[data-state=on]{color:color-mix(in srgb,var(--green) 70%,var(--ink))}
 header .status[data-state=active],header .status[data-state=off]{color:color-mix(in srgb,var(--blue) 70%,var(--ink))}
@@ -140,7 +141,7 @@ header #manage svg{width:21px;height:21px}
  .metrics{gap:9px 10px;padding-bottom:13px}
  .metric{column-gap:4px}
  .metric b{font-size:13px}
- header.header>svg{width:37px;height:42px}
+ header.header>:is(svg,img){object-fit:contain;width:37px;height:42px}
  header.header h2{font-size:16px}
 }
 @container (min-width:293px) and (max-width:345px){
@@ -182,6 +183,7 @@ class DeviceCard extends MembershipElement {
  <sonoff-toolkit-links></sonoff-toolkit-links>
  </div></ha-card>`;
     this.$ = (s) => this.shadowRoot.querySelector(s);
+    showDeviceImage(this.$("header"), product);
     this.$("#manage").onclick = () => {
       if (!this.canManage() || this.manager?.isConnected) return;
       this.manager = document.createElement("sonoff-toolkit-manager");

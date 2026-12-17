@@ -5,6 +5,11 @@ module.exports = async function loadCards(page, file = "dashboard.js") {
     path.resolve(__dirname, "../custom_components/sonoff_toolkit/www");
   await page.route("https://toolkit.test/**", (route) => {
     const filename = path.basename(new URL(route.request().url()).pathname);
+    if (filename.endsWith(".png"))
+      return route.fulfill({
+        path: path.join(dir, "devices", filename),
+        contentType: "image/png",
+      });
     if (filename.endsWith(".yaml"))
       return route.fulfill({
         path: path.join(dir, "blueprints", filename),
