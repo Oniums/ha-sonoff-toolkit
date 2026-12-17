@@ -1,0 +1,89 @@
+# Toolkit for SONOFF
+
+[English](README.md) · [设备目录](docs/devices.md) · [反馈问题](https://github.com/Oniums/ha-sonoff-toolkit/issues)
+
+在 Home Assistant 侧栏集中查看 SONOFF 设备，按房间或电量筛选，把常用设备置顶，打开卡片就能调整设置。用 **5 个自动化蓝图**就能设置门窗未关提醒等常用联动。
+
+**本项目是 Oniums 独立维护的社区集成，与 SONOFF 官方无隶属关系。** 需要 Home Assistant **2026.12.2 或更高版本**。
+
+## 支持范围
+
+目录共 **79 个条目**，覆盖 **16 类设备**，收录 **77 个 SONOFF 型号及变体**和 **2 个额外兼容项**。收录表示 Toolkit 能识别该设备。能否配对、有哪些控件，取决于接入方式、固件和已启用的实体。
+
+- **ZHA** 有 11 款专用卡片。Toolkit 只为 **SNZB-06P24** 和 **SNZB-09P** 提供额外的设备适配脚本（Quirk）。其他型号使用 Home Assistant 已有的实体和触发器。
+- **Zigbee2MQTT（Z2M）** 接入的所有型号都用通用实体卡，包括在 ZHA 下有专用卡的型号。在 Z2M 开启 [Home Assistant 自动发现](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html)即可，无需重新配对。
+- **Matter** 接入的 **SNZT-03P** 和 **SNZT-04P** 也有专用卡。Home Assistant 需要提供能识别的型号，或同时提供厂商和产品名称。
+
+**Z2M 的功能不会自动带到 ZHA。** 例如，某款继电器在 ZHA 里只有开关实体，缺少上电状态设置。通用卡可以控制开关，但无法补出上电状态设置。
+
+## 首次安装
+
+1. 通过选定的集成配对设备，在 **设置 → 设备与服务** 确认能看到设备。
+2. [打开 Marketplace 安装页](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration)，阅读社区集成提示，点 **安装**。如果出现 GitHub 授权提示，按页面指引操作。
+
+如果链接打不开，在 **设置 → Marketplace → 从链接添加** 粘贴 `https://github.com/Oniums/ha-sonoff-toolkit`，类型选 **集成（Integration）**，然后安装。
+
+## 启用和更新
+
+按提示重启 Home Assistant，再[启用 Toolkit for SONOFF](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit)。首次应用 Quirk 时，ZHA 可能短暂重载。刷新浏览器，打开侧栏的 **Toolkit for SONOFF**，匹配的设备会自动出现。无需复制文件、修改 YAML 或手动添加 JavaScript 资源。
+
+要把卡片放到自己的仪表盘，选择 **编辑 → 添加卡片 → 按卡片**。搜索 **自动设备** 可添加自动更新的设备列表，搜索 **设备实体** 可添加一台设备的通用卡，搜索型号可添加专用卡。
+
+**更新前**先备份 Home Assistant，在 Marketplace 安装新版，重启后刷新浏览器。已使用 Toolkit 的用户可以保留已配对的设备和现有卡片。
+
+[完整操作说明](#专用卡片) · [排查与恢复](#排查与恢复)
+
+## 专用卡片
+
+目录中的两个额外兼容项分别是 eWeLink 的 SNZB-05 和仅在 ZHA 下匹配的自定义固件标识 Sonoff TH03-z。
+
+下表列出了每款专用卡支持的接入方式。其余已识别的设备使用通用卡。点实体名称可打开 Home Assistant 原生控制面板。继电器、插座和调光器的各路开关可直接操作。
+
+| 型号 | 接入方式 | 控件和读数 | [测试](docs/development.md#running-the-tests) |
+| --- | --- | --- | --- |
+| SNZB-01P | ZHA | 最近动作、时间、手势配置 | [按键](tests/scenes-card.cjs) |
+| SNZB-01M | ZHA | 四键分别显示最近动作，最多 16 项手势配置 | [四键](tests/scenes-card.cjs) |
+| SNZB-03P | ZHA | 移动、光照状态、无人延时 | [移动与延时](tests/scenes-card.cjs) |
+| SNZB-03PR2 | ZHA | 移动、变化时间、联动 | [移动](tests/scenes-card.cjs) |
+| SNZT-03P | ZHA / Matter | 移动、变化时间、联动 | [照明](tests/scenes-card.cjs) |
+| SNZB-04P | ZHA | 门窗开合、变化时间、未关提醒 | [门窗](tests/scenes-card.cjs) |
+| SNZB-04PR2 | ZHA | 门窗开合、变化时间、声光提醒 | [声光提醒](tests/scenes-card.cjs) |
+| SNZT-04P | ZHA / Matter | 门窗开合、变化时间、未关提醒 | [提醒](tests/scenes-card.cjs) |
+| SNZB-06P | ZHA | 人体存在、光照状态、无人延时 | [存在与延时](tests/scenes-card.cjs) |
+| SNZB-06P24 | ZHA | 七段检测、延时、灵敏度、照度偏移、空间学习 | [卡片](tests/snzb06p24-card.cjs) · [Quirk](tests/test_sonoff_snzb06p24.py) |
+| SNZB-09P | ZHA | 启停报警、音色、音量、时长、声光开关 | [卡片](tests/snzb09p-card.cjs) · [Quirk](tests/test_sonoff_snzb09p.py) |
+
+查看[人体存在传感器](docs/snzb06p24-controls.png)和[声光报警器](docs/snzb09p-controls.png)的实机截图。截图使用中文界面，已隐藏设备标识和实时读数。
+
+使用**空间学习**时，让可能造成误报的电器保持运行，人离开感应范围后，等待传感器返回学习结果。使用**声光报警器**前请检查已有自动化。随集成提供的 Quirk 用 `switch` 控制报警，原来指向 `siren` 的动作可能需要修改。
+
+## 自动化和按键
+
+管理员可以使用 **5 个蓝图**，分别用于按键动作、感应照明、门窗未关提醒、声光提醒和低电量提醒。
+
+- 在 SNZB-01M 的**按键配置**里，可以分别给四个按键设置单击、双击、三击和长按动作。SNZB-01P 通常提供单击、双击和长按。只有 ZHA 提供的手势可以配置。点 **预览按键配置 → 保存并启用**，填好的动作会保存为一条自动化。可以编辑已识别的 Toolkit 规则，或从另一台同型号设备复制动作，只填空白项。
+- 在门窗传感器上选择 **推荐场景 → 门窗未关提醒**，把持续打开时间设为 300 秒，预览后保存。门连续打开 5 分钟，Home Assistant 就会发出提醒。
+- 点 **自动化** 创建自定义规则、查看执行轨迹。两台兼容的 ZHA 设备可以通过 **设备绑定** 直接联动。保存超时时，先到 **设置 → 自动化与场景** 检查是否已保存，再决定是否重试。
+
+**点「测试」并确认后会执行真实动作。** 声光提醒未设置布防助手时，每次符合条件的状态变化都可能触发报警。请先核对目标、音量和时长。
+
+## 设备管理
+
+管理员点卡片右上角的 **⋮**。ZHA 设备可以查看活动、RSSI、LQI、网络拓扑和信号趋势。要直接读取 SNZB-06P24 的型号，选择 **集群 → 端点 1 → Basic（0x0000，in）→ model（0x0005）→ 读取属性**。写入属性后请回读，确认设备已应用。
+
+**备份**可以比较和迁移同型号、同接入方式设备的受支持设置。自动化目标需要单独核对。**固件**只显示版本和更新信息。Zigbee2MQTT 设备的绑定、集群管理和退网请在 Z2M 操作。Matter 设备没有 Zigbee 工具。
+
+## 排查与恢复
+
+- **找不到卡片或控件**　如果只看到「手动」，确认已启用 Toolkit，再强制刷新浏览器。到 **设置 → 设备与服务** 检查型号、接入方式和已启用的实体。ZHA 已有同厂商、同型号的专用 Quirk 时，优先使用已有规则，不比较版本号。
+- **多台同型号设备**　按名称、区域和地址尾号区分。离线时保留卡片，确认退网或删除后隐藏。如果重新加入后 Home Assistant 分配了新设备 ID，手动添加的单卡需要重新选择设备。
+- **从 ZHA Quirks Lab 切换**　先备份，移除旧集成及其 Marketplace 安装文件，保留 ZHA 和已配对设备，重启后安装 Toolkit。重建旧卡片，核对蓝图引用，详见[切换指南](docs/guide.md)。
+- **回退或卸载**　回退时恢复更新前的备份。卸载前先停用相关自动化，移除 Toolkit 集成和 Marketplace 安装文件，重启并检查实体引用。仅删除卡片会保留自动化和已导入的蓝图。
+
+## 文档和许可
+
+界面支持英文和简体中文，西班牙语为预览版，缺少翻译时回退到英文。[专用卡测试](tests/layout-card.cjs)和[通用卡测试](tests/catalog-card.cjs)使用模拟设备。具体硬件和固件组合仍需实机验证。
+
+Oniums 以 [Apache 2.0](LICENSE) 许可发布代码。随包提供的[设备图片](custom_components/sonoff_toolkit/www/devices/NOTICE.md)来自 Zigbee2MQTT，采用 GPL v3 许可。品牌名称仅用于说明产品兼容性。
+
+[使用指南](docs/guide.md) · [贡献指南](CONTRIBUTING.md) · [开发与测试](docs/development.md) · [离线兼容性查询](docs/development.md#compatibility-guide)

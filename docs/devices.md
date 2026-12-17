@@ -1,10 +1,10 @@
 # 设备目录 · Device catalog
 
-[安装](../README.md#首次安装) · [接入与排查](guide.md#接入方式) · [How to use](../README.md#english-quick-start)
+[安装](../readme-zh.md#首次安装) · [接入与排查](guide.md#接入方式) · [How to use](../README.md#installation)
 
-在 HA 侧栏打开 **Toolkit for SONOFF**，按型号、设备名或地址搜索。要在自己的仪表盘里放一台设备，新增型号和所有 Zigbee2MQTT 设备都选 **SONOFF · 设备实体 / Device entities**。对于已有[专用卡片](../README.md#支持哪些设备)的 ZHA 设备，直接搜索型号。
+在 HA 侧栏打开 **Toolkit for SONOFF**，按型号、设备名或地址搜索。要在自己的仪表盘里放一台设备，新增型号和所有 Zigbee2MQTT 设备都选 **SONOFF · 设备实体 / Device entities**。对于已有[专用卡片](../readme-zh.md#专用卡片)的 ZHA 设备，直接搜索型号。
 
-Open **Toolkit for SONOFF** in the sidebar. For a single device, search for **Device entities** in the dashboard card picker. For one of the 11 dedicated cards on ZHA, search by model instead.
+Open **Toolkit for SONOFF** in the sidebar. For a single device, search for **Device entities** in the dashboard card picker. For one of the [11 dedicated cards](../README.md#dedicated-cards) on ZHA, search by model instead.
 
 ## 目录范围 · Coverage
 
@@ -40,7 +40,7 @@ There are 79 registry matches across 16 categories. Regional variants count sepa
 
 | 接入方式 / Source | 可用功能 / What to expect |
 | --- | --- |
-| ZHA | 原有 11 款保留专用界面，新增型号使用 HA 实体。管理员可打开 ZHA 设备管理。 / Existing dedicated controls plus entity cards and ZHA management for additional matches. |
+| ZHA | 11 款有专用卡，只有 SNZB-06P24、SNZB-09P 随附 Quirk。其他型号使用 HA 已有实体。管理员可打开 ZHA 设备管理。 / 11 dedicated cards, with bundled quirks only for SNZB-06P24 and SNZB-09P. Other models use existing HA entities. Administrators can open ZHA device management. |
 | Zigbee2MQTT | 使用 HA MQTT 自动发现，按设备显示各通道。绑定、集群读写和退网请在 Z2M 操作。 / HA MQTT discovery is required. Use Z2M for binding, clusters and removal. |
 | Matter | 仍限 SNZT-03P、SNZT-04P。 / Only SNZT-03P and SNZT-04P. |
 

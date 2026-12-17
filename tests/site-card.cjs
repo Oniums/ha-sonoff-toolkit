@@ -31,6 +31,7 @@ test("offline catalog uses the model table and preserves search across languages
     await page.locator("header img").evaluate((el) => el.naturalWidth > 0),
   );
   assert.equal(await page.locator("h1").textContent(), "Find your device");
+  assert.match(await page.locator("#guide").getAttribute("href"), /#installation$/);
   if (process.env.TOOLKIT_SCREENSHOTS)
     await page.screenshot({
       path: join(process.env.TOOLKIT_SCREENSHOTS, "catalog.png"),
@@ -47,9 +48,14 @@ test("offline catalog uses the model table and preserves search across languages
   assert.equal(await models.count(), 0);
   await page.click("#reset");
   await page.fill("#find", "01m");
+  assert.match(await models.textContent(), /16 gesture assignments/);
   await page.click("#language");
+  assert.match(
+    decodeURI(await page.locator("#guide").getAttribute("href")),
+    /readme-zh\.md#首次安装$/,
+  );
   assert.deepEqual(await models.locator("h2").allTextContents(), ["SNZB-01M"]);
-  assert.match(await models.textContent(), /四键/);
+  assert.match(await models.textContent(), /16 项手势配置/);
   await page.setViewportSize({ width: 320, height: 650 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.click("#reset");

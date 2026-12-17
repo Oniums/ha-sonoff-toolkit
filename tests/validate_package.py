@@ -122,13 +122,40 @@ def verify(files: dict[str, bytes], expected: str) -> None:
             {BASE + f"www/blueprints/{name}-v1.yaml" for name in BLUEPRINTS}, "blueprint paths")
 
 
-def check_links() -> None:
-    """Check local asset paths and the two public installation entry points."""
-    readme = (ROOT / "README.md").read_text()
+def check_readmes(english: str, chinese: str) -> None:
+    """Check release documentation and the English text visible in Marketplace."""
+    require(not re.search(r"[\u3400-\u9fff]", english), "Chinese text in English README")
+    require("](readme-zh.md)" in english and "](README.md)" in chinese,
+            "missing README language selector")
+    require(english.count("\n## ") == chinese.count("\n## "), "README section count")
+    minimum = json.loads((ROOT / "hacs.json").read_text())["homeassistant"]
+    require(minimum in english and minimum in chinese, "README minimum HA version")
     for url in ("marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration",
                 "config_flow_start/?domain=sonoff_toolkit"):
-        require("https://my.home-assistant.io/redirect/" + url in readme, url)
-    for page in [ROOT / "README.md", ROOT / "CONTRIBUTING.md", *(ROOT / "docs").glob("*.md")]:
+        target = "https://my.home-assistant.io/redirect/" + url
+        require(target in english and target in chinese, url)
+    # Both tables should link to the same evidence for each model.
+    def evidence(text: str) -> dict[str, list[str]]:
+        return {row.split("|")[1].strip(): re.findall(r"\]\((tests/[^)]+)\)", row)
+                for row in text.splitlines() if row.startswith("| SNZ")}
+
+    require(evidence(english) == evidence(chinese), "README model test links differ")
+    start = "<!-- ha-marketplace:exclude-start -->"
+    end = "<!-- ha-marketplace:exclude-end -->"
+    summary = re.sub(f"{start}.*?{end}", "", english, flags=re.DOTALL)
+    require("ha-marketplace:exclude-" not in summary, "unpaired Marketplace markers")
+    for required in ("readme-zh.md", "docs/devices.md", "config_flow_start/", minimum,
+                     "Zigbee2MQTT", "ZHA", "Matter", "SNZB-06P24", "SNZB-09P"):
+        require(required in summary, f"missing from Marketplace: {required}")
+    require("marketplace_repository/" not in summary and "](tests/" not in summary,
+            "GitHub-only links in Marketplace")
+
+
+def check_links() -> None:
+    """Check local asset paths and both public user guides."""
+    guides = [ROOT / "README.md", ROOT / "readme-zh.md"]
+    check_readmes(*(page.read_text(encoding="utf-8") for page in guides))
+    for page in [*guides, ROOT / "CONTRIBUTING.md", *(ROOT / "docs").glob("*.md")]:
         for target in re.findall(r'\]\(([^)]+)\)|src="([^"]+)"', page.read_text()):
             link = "".join(target).split("#", 1)[0]
             if link and not link.startswith("https://"):

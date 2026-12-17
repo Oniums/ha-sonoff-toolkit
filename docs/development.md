@@ -1,6 +1,6 @@
 # Toolkit for SONOFF 开发与验证
 
-[返回首页](../README.md) · [使用指南](guide.md) · [卡片源码](../custom_components/sonoff_toolkit/www) · [设备适配](../custom_components/sonoff_toolkit/quirks)
+[中文首页](../readme-zh.md) · [English](../README.md) · [使用指南](guide.md) · [卡片源码](../custom_components/sonoff_toolkit/www) · [设备适配](../custom_components/sonoff_toolkit/quirks)
 
 ## 集成图标
 
@@ -20,7 +20,7 @@
 
 ## Verification and provenance
 
-The automated tests exercise device matching, firmware-dependent presets, alarm commands and reports, battery behavior, registration ownership and the decision to reload ZHA. The README and user guide show controls from v0.6.1 connected to real Home Assistant entities. The screenshots omit device identifiers and household state. Verify commands, automation execution, entity migration and radio behavior separately on the intended hardware.
+The automated tests exercise device matching, firmware-dependent presets, alarm commands and reports, battery behavior, registration ownership and the decision to reload ZHA. The README links to screenshots in the user guide showing controls from v0.6.1 connected to real Home Assistant entities. The screenshots omit device identifiers and household state. Verify commands, automation execution, entity migration and radio behavior separately on the intended hardware.
 
 The SNZB-06P24 handler and tests adapt [zigpy/zha-device-handlers PR 4907](https://github.com/zigpy/zha-device-handlers/pull/4907) at [8a32f52](https://github.com/Oniums/zha-device-handlers/commit/8a32f52c39d11fb9085051da4ea0484387baa002). The toolkit correlates start and result frames to the current session, exposes zone reports separately from enable switches and bundles a dashboard card. The tests exercise the ZHA entities with simulated Zigbee traffic and the cards in Chromium with a simulated Home Assistant registry.
 
@@ -59,7 +59,7 @@ git diff --check
 
 The [button dispatch check](../tests/validate_buttons.py) also needs Node.js 22. It loads the shipped JavaScript compiler and the pinned ZHA trigger maps, enables both remote automations and checks each action target against synthetic events. The original press blueprint still accepts single-action rules.
 
-- The [support table](../README.md#支持哪些设备) is checked against the live JavaScript registry in [layout-card.cjs](../tests/layout-card.cjs). Its rows link to the model tests. [Generic cards](../tests/catalog-card.cjs) check ZHA and MQTT identity, image decoding, rendering and service targets. All models share the [management](../tests/management-card.cjs) and [identity and lifecycle](../tests/devices-card.cjs) code. Verify on the exact transport and revision before claiming hardware support.
+- The [support table](../README.md#dedicated-cards) is checked against the live JavaScript registry in [layout-card.cjs](../tests/layout-card.cjs). Its rows link to the model tests. [Generic cards](../tests/catalog-card.cjs) check ZHA and MQTT identity, image decoding, rendering and service targets. All models share the [management](../tests/management-card.cjs) and [identity and lifecycle](../tests/devices-card.cjs) code. Verify on the exact transport and revision before claiming hardware support.
 - The install test drives the HA config flow, restarts, disables and removes the entry. The lifecycle test exercises radio listener ownership and storage. Static routes and stateless WebSocket handlers are process-wide. Unload removes the panel, JS URL and radio listeners, clears the active channel and suspends existing browser subscriptions. No Zigbee write is performed by the attribute-check command.
 - Check the source archive and a local candidate with `python tests/validate_package.py --version VERSION --output /tmp/toolkit.zip`. The ZIP is a config-directory overlay with `custom_components/sonoff_toolkit/`, license and Marketplace metadata. It is separate from the full GitHub source archive. The validator inspects tracked and non-ignored new files. Review `git status` too, since untracked files are not included in a Git tag. Missing branding must fail the negative control.
 - For an upgrade rehearsal use a fresh temporary directory. Extract the previous release's `custom_components/` there and run `python tests/validate_install.py DIRECTORY new`. Replace only the integration with the unpacked candidate. Run the same command with `upgrade`, then `remove` in separate processes. These checks use temporary HA storage and may change that directory. Never point them at a live configuration.
@@ -69,7 +69,9 @@ Use the HA [config entry lifecycle](https://developers.home-assistant.io/docs/co
 
 ## Compatibility guide
 
-Run `python scripts/build_site.py /tmp/toolkit-site` and open the generated `index.html`. The [builder](../scripts/build_site.py) combines the [HTML template](../site/index.html), [shared model catalog](../custom_components/sonoff_toolkit/www/catalog.js), README dedicated-card table, minimum HA version and manifest version. Search and filters work offline. Links to installation, support and the full guide require a network connection. The [browser test](../tests/site-card.cjs) covers both languages and the Matter filter.
+Keep the English README and its Chinese translation in sync. Marketplace loads the root README for the selected release. Use [Marketplace exclusion markers](https://contributors.home-assistant.io/marketplace/reference/repository-structure/) for GitHub-only sections, including the install link and test table. Package checks compare the links and check the English summary. The site builder joins the tables by model and rejects mismatched connections.
+
+Run `python scripts/build_site.py /tmp/toolkit-site` and open the generated `index.html`. The [builder](../scripts/build_site.py) combines the [HTML template](../site/index.html), [shared model catalog](../custom_components/sonoff_toolkit/www/catalog.js), [English](../README.md#dedicated-cards) and [Chinese](../readme-zh.md#专用卡片) dedicated-card tables, minimum HA version and manifest version. Search and filters work offline. Links to installation, support and the full guide require a network connection. The [browser test](../tests/site-card.cjs) covers both languages and the Matter filter.
 
 Keep `translations/{en,zh-Hans,es}.json` aligned for HA setup. Card strings use `www/locale.js`. English and Chinese are the complete source pairs. Spanish is a preview and falls back to English for missing labels. Do not localize entity IDs, firmware strings or user-entered names. Test a regional language tag and fallback after a live language change.
 

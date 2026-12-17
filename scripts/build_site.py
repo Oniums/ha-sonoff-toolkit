@@ -10,20 +10,35 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/sonoff_toolkit"
 
 
-def catalog() -> list[dict[str, str]]:
-    """Read bilingual capability rows, rejecting duplicates or unrecognized formats."""
-    data = []
-    for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines():
+def _dedicated_cards(page: Path) -> dict[str, tuple[str, str]]:
+    """Read each model's connection and localized controls from one README."""
+    cards = {}
+    for line in page.read_text(encoding="utf-8").splitlines():
         if not line.startswith("| SNZ"):
             continue
         model, via, controls, _ = [v.strip() for v in line.strip("|").split("|")]
-        zh, en = controls.split(" / ", 1)
         if not re.fullmatch(r"SNZ[BT]-[A-Z0-9]+", model) or via not in {"ZHA", "ZHA / Matter"}:
-            raise ValueError(f"Invalid compatibility record {model}")
-        data.append({"model": model, "via": via, "zh": zh, "en": en})
-    if not data or len({row["model"] for row in data}) != len(data):
-        raise ValueError("Missing or duplicate model in README")
-    dedicated = {row["model"]: row for row in data}
+            raise ValueError(f"Invalid compatibility record {model} in {page.name}")
+        if model in cards or not controls:
+            raise ValueError(f"Duplicate model or missing controls for {model} in {page.name}")
+        cards[model] = via, controls
+    if not cards:
+        raise ValueError(f"No dedicated cards in {page.name}")
+    return cards
+
+
+def catalog() -> list[dict[str, str]]:
+    """Join both guides by model and reject conflicting coverage before building."""
+    english = _dedicated_cards(ROOT / "README.md")
+    chinese = _dedicated_cards(ROOT / "readme-zh.md")
+    if english.keys() != chinese.keys():
+        raise ValueError(f"Models missing from one README: {sorted(english.keys() ^ chinese.keys())}")
+    dedicated = {}
+    for model, (via, en) in english.items():
+        zh_via, zh = chinese[model]
+        if via != zh_via:
+            raise ValueError(f"Connection mismatch for {model}: {via} / {zh_via}")
+        dedicated[model] = {"model": model, "via": via, "zh": zh, "en": en}
     source = (COMPONENT / "www/catalog.js").read_text(encoding="utf-8")
     families = json.loads(source.split("export const families = ", 1)[1].split(";", 1)[0])
     rows = []
