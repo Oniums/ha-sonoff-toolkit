@@ -677,14 +677,16 @@ test("each header uses its local product image and falls back on PNG failure", a
   );
   await page.locator("#manage").first().click();
   await page.locator('dialog header img[src$="/SNZB-09P.png"]').waitFor();
-  await page.route("**/devices/*.png", (r) => r.abort());
-  const error = page.waitForEvent("requestfailed", (r) =>
+  // An already decoded image can be reused without a second network request.
+  const fresh = await demo(t, 0);
+  await fresh.route("**/devices/*.png", (r) => r.abort());
+  const error = fresh.waitForEvent("requestfailed", (r) =>
     r.url().endsWith("SNZB-09P.png"),
   );
-  await page.evaluate(() => {
+  await fresh.evaluate(() => {
     panel.remove();
   });
-  await page.evaluate(setup, [models[0]]);
+  await fresh.evaluate(setup, [models[0]]);
   await error;
-  await page.locator("ha-card header > svg.siren").waitFor();
+  await fresh.locator("ha-card header > svg.siren").waitFor();
 });
