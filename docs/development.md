@@ -2,6 +2,10 @@
 
 [返回首页](../README.md) · [使用指南](guide.md) · [卡片源码](../custom_components/sonoff_toolkit/www) · [设备适配](../custom_components/sonoff_toolkit/quirks)
 
+## 集成图标
+
+将[工具箱矢量图](toolkit.svg)按 256 × 256 和 512 × 512 像素导出为透明 PNG，分别保存到 [brand/](../custom_components/sonoff_toolkit/brand/) 下的 `icon.png` 和 `icon@2x.png`。Home Assistant 会从已安装的集成中读取图标。安装前的预览依赖 [Marketplace 图标索引](https://github.com/home-assistant/brands#marketplace-icons)。
+
 ## 新卡片的结构约束
 
 下文的 `www/` 指 [`custom_components/sonoff_toolkit/www/`](../custom_components/sonoff_toolkit/www)。
