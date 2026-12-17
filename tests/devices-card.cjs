@@ -253,7 +253,7 @@ test("empty panel recovers on pairing, then follows area and device names", asyn
 test("automatic panel, manual visibility, rejoin, duplicate suffixes and offline devices", async (t) => {
   const p = await demo(t),
     list = p.locator("sonoff-toolkit-devices");
-  assert.equal(await p.evaluate(() => customCards.length), 12);
+  assert.equal(await p.evaluate(() => customCards.length), 13);
   assert.equal(
     await p.evaluate(
       () => customCards.find((c) => c.type === "sonoff-toolkit-devices")?.name,

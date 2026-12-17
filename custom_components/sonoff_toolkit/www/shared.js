@@ -6,7 +6,7 @@ import {
   deviceLabel,
   isDevice,
   identity,
-  ieee,
+  physicalId,
 } from "./identity.js";
 import "./links.js";
 import "./manager.js";
@@ -105,8 +105,8 @@ header.header{margin-inline-end:-8px;display:flex;align-items:center;gap:12px;fl
 header .device{min-width:0;flex:1}
 header .kicker{display:block;color:var(--muted);letter-spacing:.055em;font-size:11px;font-weight:550;margin-bottom:3px}
 header h2{margin:0;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
-header .identity{display:inline-block;max-width:100%;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
-header .identity:empty{display:none}
+header.header .identity{display:inline-block;max-width:100%;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+header.header .identity:empty{display:none}
 header button#manage{display:grid;place-items:center;flex:none;color:var(--muted);min-height:38px;width:34px;margin-inline-start:-7px;padding:0;border:0;background:none;cursor:pointer;border-radius:18px}
 header button#manage:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
 header button#manage[hidden]{display:none}
@@ -282,7 +282,7 @@ class DeviceCard extends MembershipElement {
       !this.suspended &&
       isDevice(d, this.constructor.product) &&
       !this.left.has(this.deviceId);
-    const address = active ? ieee(d) || d.id : null;
+    const address = active ? physicalId(d) : null;
     if (
       address !== this.address ||
       this.session !== h.connection ||
@@ -305,7 +305,7 @@ class DeviceCard extends MembershipElement {
     this.visible(!!this.preview || !this.deviceId || !h.devices || active);
     const label = this.$(".identity");
     label.textContent = active ? identity(h, d) : "";
-    label.title = active ? ieee(d) || d.id : "";
+    label.title = active ? physicalId(d) : "";
     const manage = this.$("#manage");
     manage.hidden = !active || !!this.preview || !h.user?.is_admin;
     manage.disabled = h.connection?.connected === false;

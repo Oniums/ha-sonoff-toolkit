@@ -1,6 +1,7 @@
 import { inventory } from "./inventory.js";
 import { MembershipElement, products } from "./shared.js";
-import { chinese, transport, model } from "./identity.js";
+import "./entity-card.js";
+import { chinese, transport, cardKey } from "./identity.js";
 import "./sensor-cards.js";
 import "./snzb09p-card.js";
 import "./snzb06p24-card.js";
@@ -72,7 +73,7 @@ class DeviceList extends MembershipElement {
         this.suspended ||
         !transport(d) ||
         d.disabled_by ||
-        products.get(model(d)) !== card.localName ||
+        products.get(cardKey(d)) !== card.localName ||
         this.left.has(id)
       ) {
         this.observer?.unobserve(card);
@@ -81,7 +82,7 @@ class DeviceList extends MembershipElement {
       }
     }
     for (const d of Object.values(h.devices || {})) {
-      const tag = products.get(model(d));
+      const tag = products.get(cardKey(d));
       if (
         this.suspended ||
         !tag ||
@@ -116,8 +117,8 @@ class DeviceList extends MembershipElement {
         ? "等待集成连接，请检查集成是否已启用。"
         : "Waiting for Toolkit for SONOFF. Check that it is enabled."
       : chinese(h)
-        ? "添加支持的 ZHA 或 Matter 设备后，卡片会自动出现在这里。"
-        : "Pair a supported ZHA or Matter device to see it here.";
+        ? "添加支持的 ZHA、Zigbee2MQTT 或 Matter 设备后，卡片会自动出现在这里。"
+        : "Pair a supported ZHA, Zigbee2MQTT or Matter device to see it here.";
     this.visible(
       this.cards.size > 0 || this.hasAttribute("panel") || this._preview,
     );
@@ -147,7 +148,8 @@ if (!customElements.get(type)) {
   (window.customCards ??= []).push({
     type,
     name: "Toolkit for SONOFF · 自动设备 / Auto devices",
-    description: "自动显示支持的设备 · Show supported ZHA and Matter devices",
+    description:
+      "自动显示支持的设备 · Show supported ZHA, Zigbee2MQTT and Matter devices",
     preview: false,
   });
 }

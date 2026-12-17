@@ -1,16 +1,10 @@
 import { localize } from "./locale.js";
 import { updateCenter } from "./firmware.js";
 // Sidebar inventory. Reuse the existing cards so filtering never discards drafts.
-import { model, ieee, deviceLabel } from "./identity.js";
+import { catalog, families } from "./catalog.js";
+import { model, physicalId, connectionName, deviceLabel } from "./identity.js";
 import { deviceEntries } from "./readings.js";
 
-const groups = [
-  ["button", /01[MP]$/, "无线按键", "Buttons"],
-  ["contact", /04P/, "门窗", "Contacts"],
-  ["motion", /03P/, "人体移动", "Motion"],
-  ["presence", /06P/, "人体存在", "Presence"],
-  ["alarm", /09P/, "报警器", "Sirens"],
-];
 const categories = [
   ["all", "全部设备", "All devices"],
   ["online", "在线", "Online"],
@@ -40,7 +34,7 @@ main>[data-filtered]{display:none!important}
 @container(max-width:380px){.stats span{font-size:12px}.stats button{padding:9px 7px}.stats button:before{display:none}}
 `;
 
-function summarize(h, d) {
+export function summarize(h, d) {
   const entries = deviceEntries(h, d);
   const values = entries
     .filter(
@@ -160,7 +154,7 @@ export function inventory(list) {
       get("#reset").textContent = t("重置", "Reset");
       options(category, [
         ["", t("所有类型", "All types")],
-        ...groups.map(([k, _, a, b]) => [k, t(a, b)]),
+        ...families.map(([k, a, b]) => [k, t(a, b)]),
       ]);
     }
     const areas = new Map(),
@@ -171,8 +165,16 @@ export function inventory(list) {
         pinned = pins.has(id),
         data = summarize(h, d);
       areas.set(area, h.areas?.[area]?.name || t("未分配", "Unassigned"));
-      const group = groups.find(([, pattern]) => pattern.test(model(d)))?.[0];
-      const query = [deviceLabel(h, d), model(d), ieee(d), areas.get(area)]
+      const group = catalog.get(model(d))?.group;
+      const query = [
+        deviceLabel(h, d),
+        model(d),
+        d.model,
+        d.model_id,
+        physicalId(d),
+        connectionName(d),
+        areas.get(area),
+      ]
         .join(" ")
         .replaceAll(":", "")
         .toLowerCase();

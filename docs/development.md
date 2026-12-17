@@ -10,7 +10,8 @@
 
 下文的 `www/` 指 [`custom_components/sonoff_toolkit/www/`](../custom_components/sonoff_toolkit/www)。
 
-- 在 `www/dashboard.js` 导入型号模块，用 `shared.js` 的 `register` 注册唯一型号、卡片类型和显示文案。注册后，单卡选择器、侧边栏和自动设备卡共用同一套型号匹配规则。
+- 优先在 [型号目录](../custom_components/sonoff_toolkit/www/catalog.js) 增加有上游依据的型号及别名，更新[设备清单](devices.md)、图片和校验文件。`entity-card.js` 只使用同设备、同平台实体。厂商专属功能需要单独的测试证据。
+- 为专用卡更新 `dedicated`，在 `www/dashboard.js` 导入型号模块，用 `shared.js` 的 `register` 注册唯一型号、卡片类型和显示文案。注册后，单卡选择器、侧边栏和自动设备卡共用同一套型号匹配规则。
 - 继承 `DeviceCard`。静态 `layout` 提供设备插图 `art`、型号操作区 `body` 和局部样式 `css`。公共模板负责卡头、区域、唯一标识、状态、读数、管理入口和底部工具。型号样式只作用于本型号的操作区。设备名称和实体值通过 `textContent` 填入。
 - `www/readings.js` 统一管理固件、电量、供电、光照和防拆的顺序、图标、中英文标签、单位与缺失值。固件始终保留。十六进制版本按 `0x00001004` 格式显示，保留原有的点分版本和厂商版本字符串。只使用同一设备、同一接入平台的已启用实体。缺少实体时仍需保留的读数通过 `layout.readings` 声明。禁止使用旧的 `layout.metrics` 自行拼接读数。
 - 人体存在状态通过 `setPresence` 统一显示。只有用户打开管理入口后才查询设备。推荐场景按型号提供，绑定入口按接入方式显示。
@@ -58,7 +59,7 @@ git diff --check
 
 The [button dispatch check](../tests/validate_buttons.py) also needs Node.js 22. It loads the shipped JavaScript compiler and the pinned ZHA trigger maps, enables both remote automations and checks each action target against synthetic events. The original press blueprint still accepts single-action rules.
 
-- The [support table](../README.md#支持哪些设备) is checked against the live JavaScript registry in [layout-card.cjs](../tests/layout-card.cjs). Its rows link to the model tests. All models share the [management](../tests/management-card.cjs) and [identity and lifecycle](../tests/devices-card.cjs) code. Verify on the exact transport and revision before claiming hardware support.
+- The [support table](../README.md#支持哪些设备) is checked against the live JavaScript registry in [layout-card.cjs](../tests/layout-card.cjs). Its rows link to the model tests. [Generic cards](../tests/catalog-card.cjs) check ZHA and MQTT identity, image decoding, rendering and service targets. All models share the [management](../tests/management-card.cjs) and [identity and lifecycle](../tests/devices-card.cjs) code. Verify on the exact transport and revision before claiming hardware support.
 - The install test drives the HA config flow, restarts, disables and removes the entry. The lifecycle test exercises radio listener ownership and storage. Static routes and stateless WebSocket handlers are process-wide. Unload removes the panel, JS URL and radio listeners, clears the active channel and suspends existing browser subscriptions. No Zigbee write is performed by the attribute-check command.
 - Check the source archive and a local candidate with `python tests/validate_package.py --version VERSION --output /tmp/toolkit.zip`. The ZIP is a config-directory overlay with `custom_components/sonoff_toolkit/`, license and Marketplace metadata. It is separate from the full GitHub source archive. The validator inspects tracked and non-ignored new files. Review `git status` too, since untracked files are not included in a Git tag. Missing branding must fail the negative control.
 - For an upgrade rehearsal use a fresh temporary directory. Extract the previous release's `custom_components/` there and run `python tests/validate_install.py DIRECTORY new`. Replace only the integration with the unpacked candidate. Run the same command with `upgrade`, then `remove` in separate processes. These checks use temporary HA storage and may change that directory. Never point them at a live configuration.
@@ -68,7 +69,7 @@ Use the HA [config entry lifecycle](https://developers.home-assistant.io/docs/co
 
 ## Compatibility guide
 
-Run `python scripts/build_site.py /tmp/toolkit-site` and open the generated `index.html`. The [builder](../scripts/build_site.py) combines the [HTML template](../site/index.html), README support table, minimum HA version and manifest version. Search and filters work offline. Links to installation, support and the full guide require a network connection. The [browser test](../tests/site-card.cjs) covers both languages and the Matter filter.
+Run `python scripts/build_site.py /tmp/toolkit-site` and open the generated `index.html`. The [builder](../scripts/build_site.py) combines the [HTML template](../site/index.html), [shared model catalog](../custom_components/sonoff_toolkit/www/catalog.js), README dedicated-card table, minimum HA version and manifest version. Search and filters work offline. Links to installation, support and the full guide require a network connection. The [browser test](../tests/site-card.cjs) covers both languages and the Matter filter.
 
 Keep `translations/{en,zh-Hans,es}.json` aligned for HA setup. Card strings use `www/locale.js`. English and Chinese are the complete source pairs. Spanish is a preview and falls back to English for missing labels. Do not localize entity IDs, firmware strings or user-entered names. Test a regional language tag and fallback after a live language change.
 

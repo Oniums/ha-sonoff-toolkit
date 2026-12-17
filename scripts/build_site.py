@@ -1,4 +1,4 @@
-"""Build one offline HTML page from the README model table and public brand assets."""
+"""Build one offline HTML page from the device catalog and public brand assets."""
 
 import argparse
 from base64 import b64encode
@@ -23,7 +23,24 @@ def catalog() -> list[dict[str, str]]:
         data.append({"model": model, "via": via, "zh": zh, "en": en})
     if not data or len({row["model"] for row in data}) != len(data):
         raise ValueError("Missing or duplicate model in README")
-    return data
+    dedicated = {row["model"]: row for row in data}
+    source = (COMPONENT / "www/catalog.js").read_text(encoding="utf-8")
+    families = json.loads(source.split("export const families = ", 1)[1].split(";", 1)[0])
+    rows = []
+    for _, zh, en, names in families:
+        for model in names.split():
+            row = dedicated.pop(model, None)
+            if row:
+                row["via"] += " / Zigbee2MQTT"
+                row["zh"] += " · Z2M 仅提供 HA 实体"
+                row["en"] += " · HA entities only on Z2M"
+            else:
+                row = {"model": model, "via": "ZHA" if model == "TH03-z" else "ZHA / Zigbee2MQTT",
+                       "zh": zh + " · HA 实体", "en": en + " · HA entities"}
+            rows.append(row)
+    if dedicated or len(rows) != len({row["model"] for row in rows}):
+        raise ValueError("Inconsistent model catalog")
+    return rows
 
 
 def build(directory: Path) -> None:

@@ -40,7 +40,8 @@ const recipes = {
 };
 const contact = ["opening", "door", "window", "garage_door"];
 const motion = ["motion", "occupancy"];
-const isButton = (d) => ["SNZB-01P", "SNZB-01M"].includes(model(d));
+const isButton = (d) =>
+  transport(d) === "zha" && ["SNZB-01P", "SNZB-01M"].includes(model(d));
 
 // Use versioned names so updates never silently replace a blueprint behind existing rules.
 async function install(h, key, input, check) {

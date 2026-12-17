@@ -10,7 +10,7 @@ import {
   hex,
   facts,
 } from "./management-ui.js";
-import { model } from "./identity.js";
+import { model, physicalId, connectionName, transport } from "./identity.js";
 const summary = (...pairs) =>
   el(
     "div",
@@ -44,7 +44,7 @@ async function overview(m, run) {
     [t("型号", "Model"), model(d)],
     [t("制造商", "Manufacturer"), d.manufacturer || data?.manufacturer],
     [t("固件", "Firmware"), firmware(h, d)],
-    [t("接入方式", "Connection"), ieee ? "Zigbee · ZHA" : "Matter"],
+    [t("接入方式", "Connection"), ieee ? "Zigbee · ZHA" : connectionName(d)],
   ];
   content.replaceChildren(
     el("div", "row", title(t("设备信息", "Device details")), refresh(m)),
@@ -78,6 +78,7 @@ async function overview(m, run) {
       ],
     );
   }
+  if (transport(d) === "mqtt") rows.push(["IEEE", physicalId(d)]);
   if (d.via_device_id && h.devices[d.via_device_id]) {
     const via = h.devices[d.via_device_id];
     rows.push([
@@ -87,7 +88,7 @@ async function overview(m, run) {
   }
   content.append(facts(rows));
   const entities = Object.values(h.entities || {}).filter(
-    (e) => e.device_id === d.id,
+    (e) => e.device_id === d.id && e.platform === transport(d),
   );
   const list = el(
     "details",

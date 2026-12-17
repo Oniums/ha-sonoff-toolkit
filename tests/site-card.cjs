@@ -26,7 +26,7 @@ test("offline catalog uses the model table and preserves search across languages
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(pathToFileURL(join(dir, "index.html")).href);
   const models = page.locator("#models article");
-  assert.equal(await models.count(), 11);
+  assert.equal(await models.count(), 79);
   assert.ok(
     await page.locator("header img").evaluate((el) => el.naturalWidth > 0),
   );
@@ -36,10 +36,12 @@ test("offline catalog uses the model table and preserves search across languages
       path: join(process.env.TOOLKIT_SCREENSHOTS, "catalog.png"),
       fullPage: true,
     });
+  await page.selectOption("#via", "Zigbee2MQTT");
+  assert.equal(await models.count(), 78);
   await page.selectOption("#via", "Matter");
   assert.deepEqual(await models.locator("h2").allTextContents(), [
-    "SNZT-03P",
     "SNZT-04P",
+    "SNZT-03P",
   ]);
   await page.fill("#find", "01m");
   assert.equal(await models.count(), 0);
@@ -56,6 +58,6 @@ test("offline catalog uses the model table and preserves search across languages
     await page.evaluate(() => document.documentElement.scrollWidth),
     320,
   );
-  assert.equal(await models.count(), 11);
+  assert.equal(await models.count(), 79);
   assert.deepEqual(errors, []);
 });

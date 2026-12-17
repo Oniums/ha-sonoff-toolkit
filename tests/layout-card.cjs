@@ -255,7 +255,7 @@ test("registered models reflow in both themes, locales and keyboard navigation",
     await p.evaluate(async () =>
       [...(await import("/shared.js")).products.keys()].sort(),
     ),
-    [...models].sort(),
+    ["@entities", ...models].sort(),
   );
   for (const language of ["en", "zh-Hans"]) {
     for (const theme of ["light", "dark"]) {

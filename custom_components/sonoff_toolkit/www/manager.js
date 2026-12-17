@@ -3,7 +3,15 @@ import { localize } from "./locale.js";
 import { firmwarePage } from "./firmware.js";
 import { backup } from "./backup.js";
 import { health } from "./health.js";
-import { identity, uniqueId, ieee, transport, model } from "./identity.js";
+import {
+  cardKey,
+  identity,
+  physicalId,
+  uniqueId,
+  ieee,
+  transport,
+  model,
+} from "./identity.js";
 import { el, button, field, title, muted, css } from "./management-ui.js";
 import { overview, activity, network } from "./device-info.js";
 import { clusters } from "./cluster-tools.js";
@@ -25,6 +33,9 @@ class Manager extends HTMLElement {
     this.idAtOpen = owner.deviceId;
     const d = this.device;
     this.ieee = address(d);
+    this.protocol = transport(d);
+    this.physical = physicalId(d);
+    this.product = model(d);
     this.configEntry = entry(d);
     this.session = h.connection;
     this.admin = h.user.id;
@@ -47,7 +58,7 @@ class Manager extends HTMLElement {
       ),
       close,
     );
-    showDeviceImage(header, owner.constructor.product);
+    showDeviceImage(header, model(d));
     this.nav = el("nav");
     this.tabs = {
       overview: [t("概览", "Overview"), overview],
@@ -60,8 +71,10 @@ class Manager extends HTMLElement {
         clusters: [t("集群", "Clusters"), clusters],
       });
     this.tabs.firmware = [t("固件", "Firmware"), firmwarePage];
-    this.tabs.backup = [t("备份", "Backup"), backup];
-    this.tabs.maintenance = [t("维护", "Maintain"), maintenance];
+    if (cardKey(d) === model(d))
+      this.tabs.backup = [t("备份", "Backup"), backup];
+    if (transport(d) !== "mqtt")
+      this.tabs.maintenance = [t("维护", "Maintain"), maintenance];
     for (const [key, [label]] of Object.entries(this.tabs)) {
       this.nav.append(button(label, () => this.page(key), "", "tab-" + key));
     }
@@ -95,8 +108,9 @@ class Manager extends HTMLElement {
       this.h.connection === this.session &&
       this.h.user.id === this.admin &&
       this.idAtOpen === this.owner.deviceId &&
-      !!transport(d) &&
-      address(d) === this.ieee &&
+      transport(d) === this.protocol &&
+      physicalId(d) === this.physical &&
+      model(d) === this.product &&
       entry(d) === this.configEntry &&
       this.tag === uniqueId(this.h, d)
     );

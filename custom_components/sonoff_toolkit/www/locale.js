@@ -1,6 +1,23 @@
 // Shared card and management vocabulary. zh and en are supplied by each call
 // site. New locales can opt in progressively without showing raw message keys.
 const es = {
+  "Temperature & humidity": "Temperatura y humedad",
+  "Soil sensors": "Sensores de suelo",
+  "Water leaks": "Fugas de agua",
+  "Switches & relays": "Interruptores y relés",
+  "Smart plugs": "Enchufes inteligentes",
+  "Power meters": "Medidores de potencia",
+  Dimmers: "Reguladores de luz",
+  Covers: "Persianas y cortinas",
+  Climate: "Climatización",
+  "Water valves": "Válvulas de agua",
+  "Zigbee routers": "Enrutadores Zigbee",
+  "Device entities": "Entidades del dispositivo",
+  "No matching device": "No se encontró el dispositivo",
+  "Could not switch. Check availability and permissions.":
+    "Comprueba la disponibilidad y los permisos.",
+  "No entities to show. Check the device and enabled entities in HA.":
+    "Comprueba el dispositivo y sus entidades habilitadas en HA.",
   "All devices": "Dispositivos",
   Online: "En línea",
   Offline: "Sin conexión",

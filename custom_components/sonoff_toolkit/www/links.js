@@ -1,7 +1,10 @@
+import { catalog, generic, quickControl } from "./catalog.js";
 import { localize } from "./locale.js";
 import { diagnosis } from "./diagnostics.js";
 import { showScenes, isButton } from "./scenes.js";
 import {
+  cardKey,
+  model,
   deviceLabel,
   ieee,
   uniqueId,
@@ -103,6 +106,7 @@ class Links extends HTMLElement {
     if (reset) {
       this.open(null);
       this.$("#binding").hidden = !ieee(d);
+      this.$("#scenes").hidden = !d || cardKey(d) !== model(d);
       this.$("#scenes span").textContent = isButton(d)
         ? this.t("按键配置", "Buttons")
         : this.t("推荐场景", "Scenes");
@@ -121,6 +125,7 @@ class Links extends HTMLElement {
       b.setAttribute("aria-expanded", String(b.id === mode));
     this.box.replaceChildren();
     if (!mode) return;
+    if (mode === "scenes" && this.$("#scenes").hidden) return;
     if (mode === "scenes")
       showScenes(this, { freshId, label }).catch((err) => {
         if (this.mode === "scenes" && this.$("#feedback")) this.error(err);
@@ -372,12 +377,32 @@ class Links extends HTMLElement {
       (e) =>
         own(e) && h.entities[e.entity_id].translation_key === "alarm_active",
     );
+    const group = catalog.get(model(this.device))?.group;
+    const incoming = siren
+      ? [siren]
+      : targets.filter(
+          (e) => own(e) && quickControl(group, h.entities[e.entity_id]),
+        );
+    if (
+      cardKey(this.device) === generic &&
+      !incoming.length &&
+      !binary.some(own)
+    ) {
+      this.box.innerHTML =
+        '<a href="/config/automation/new"></a><aside id="related"></aside>';
+      this.$("#tools a").textContent = this.t(
+        "在 HA 中创建自动化",
+        "Create automation in HA",
+      );
+      this.related();
+      return;
+    }
     const pairs = (list) => list.map((e) => [e.entity_id, label(h, e)]);
     const pick = this.t("请选择", "Select");
     choices(
       trigger,
       pairs(
-        siren
+        incoming.length
           ? [...binary.filter((e) => !own(e)), ...binary.filter(own)]
           : binary.filter(own),
       ),
@@ -430,7 +455,7 @@ class Links extends HTMLElement {
       const list = src
         ? own(src)
           ? targets.filter((e) => !own(e))
-          : [siren]
+          : incoming
         : [];
       choices(actuator, pairs(list), pick);
       if (list.length === 1) actuator.value = list[0].entity_id;

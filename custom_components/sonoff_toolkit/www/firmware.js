@@ -1,7 +1,7 @@
 import { localize } from "./locale.js";
 // Read-only update entity projection. No version ordering or binary selection in the browser.
 import { deviceEntries, firmware } from "./readings.js";
-import { deviceLabel, transport } from "./identity.js";
+import { deviceLabel, connectionName } from "./identity.js";
 import { history } from "./history.js";
 import { el, button, title, muted, facts, stamp } from "./management-ui.js";
 const known = (v) =>
@@ -97,7 +97,7 @@ function draw(m, run, box) {
     refs = records(h, d);
   const nodes = [
     facts([
-      [t("接入", "Connection"), transport(d) === "zha" ? "ZHA" : "Matter"],
+      [t("接入", "Connection"), connectionName(d)],
       [t("设备固件", "Device firmware"), firmware(h, d)],
     ]),
   ];

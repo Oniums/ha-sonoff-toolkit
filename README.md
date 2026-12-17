@@ -6,9 +6,9 @@
 
 在 Home Assistant 里配对设备后，**Toolkit for SONOFF** 会在侧栏自动显示设备卡片。点选色块就能调整检测区间，展开报警设置就能选音色、调音量。
 
-目前支持 **11 款 SONOFF 设备**，提供 **5 个自动化蓝图**。设备多时，可以按房间、类型和电量筛选，把常用的几台加到收藏。
+[设备目录](docs/devices.md)覆盖 **16 类设备**，包含 77 个 SONOFF 型号及变体、2 个兼容项。原有 **11 款专用卡片**和 **5 个自动化蓝图**继续可用。设备多时，可以按房间、类型和电量筛选，把常用的几台加到收藏。
 
-**0.8.0** 支持[修改已保存的按键动作](docs/guide.md#按键配置)、[排查自动化](docs/guide.md#排查自动化)、[查看信号趋势和固件、迁移设备设置](docs/guide.md#设备管理)。下面的安装链接指向已发布版本，功能以安装的版本为准。
+从 0.8.0 起，还可以[修改已保存的按键动作](docs/guide.md#按键配置)、[排查自动化](docs/guide.md#排查自动化)、[查看信号趋势和固件、迁移设备设置](docs/guide.md#设备管理)。下面的安装链接指向已发布版本，功能以安装的版本为准。
 
 <p align="center">
   <img src="docs/snzb06p24-controls.png" alt="SNZB-06P24 的七段检测区间、灵敏度和空间学习入口" width="320" align="top">
@@ -19,7 +19,7 @@
 
 ## 首次安装
 
-请先在 **Home Assistant 2026.12.2 或更新版本** 中配置 **Zigbee Home Automation（ZHA）**。
+请先把设备接入 **Home Assistant 2026.12.2 或更新版本**。支持 ZHA 和开启了 [HA 自动发现](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html)的 Zigbee2MQTT。已在 Z2M 配对的设备不用改接 ZHA。
 
 1. [打开 Marketplace 安装页](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration)，确认仓库和社区集成提示，点击 **安装**。
 2. 按提示重启 HA，再[启用 Toolkit for SONOFF](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit)。首次应用适配脚本时，ZHA 可能重载，同一协调器下的设备会短暂不可用。
@@ -32,6 +32,10 @@
 **后续更新**　在 Marketplace 安装新版集成，按提示重启 HA 并刷新浏览器。仅修改 GitHub 上的脚本不会改变已安装的版本。
 
 ## 支持哪些设备
+
+[完整型号表](docs/devices.md)还包括温湿度计、开关、插座、调光器、窗帘、水阀、暖气阀、路由器等。新增型号和 Zigbee2MQTT 设备使用通用实体卡。点实体打开 HA 原生面板，开关、插座和调光器的主开关可直接操作。具体功能取决于 HA 已启用的实体。
+
+下表列的是 11 款专用卡片及其接入方式。相同型号通过 Z2M 接入时显示通用实体卡。
 
 | 型号 / Model | 接入 / Transport | 卡片功能 / Controls and readings | [回归测试 / Tests](docs/development.md#running-the-tests) |
 | --- | --- | --- | --- |
@@ -47,7 +51,7 @@
 | SNZB-06P24 | ZHA | 七段检测、延时、灵敏度、照度偏移、空间学习 / Seven zones, delay, sensitivity, illuminance offset and learning | [卡片](tests/snzb06p24-card.cjs) · [Quirk](tests/test_sonoff_snzb06p24.py) |
 | SNZB-09P | ZHA | 启停报警、音色、音量、时长、声光开关 / Siren, tone, volume, duration, sound and light | [卡片](tests/snzb09p-card.cjs) · [Quirk](tests/test_sonoff_snzb09p.py) |
 
-[全型号卡片测试](tests/layout-card.cjs)逐一核对型号、接入方式和单卡选择。电量、防拆等读数取决于 HA 暴露的实体。以上测试使用模拟数据，不能替代对应硬件和固件的实测。
+[专用卡测试](tests/layout-card.cjs)和[通用卡测试](tests/catalog-card.cjs)逐一核对型号、接入方式和单卡选择。电量、防拆等读数取决于 HA 暴露的实体。以上测试使用模拟数据，不能替代对应硬件和固件的实测。
 
 只有 **SNZB-06P24** 和 **SNZB-09P** 随集成提供专用 Quirk。其他卡片使用 HA 已有的实体和触发器，可用控件取决于设备和实体的启用状态。SNZT-03P、SNZT-04P 也能识别部分通过 Matter 接入的设备，[查看识别条件](docs/guide.md#接入方式)。
 
@@ -56,7 +60,7 @@
 打开可编辑的仪表盘，选择 **编辑 → 添加卡片 → 按卡片**。
 
 - **全部设备**　搜索 `Toolkit for SONOFF`，添加 **Toolkit for SONOFF · 自动设备 / Auto devices**。以后新配对的支持型号也会自动出现。
-- **只放一台**　搜索完整型号，例如 `SNZB-09P`，按名称、区域和地址尾号选中设备，再点 **保存**。有多台同型号设备时，每台可以单独放置。
+- **只放一台**　通用卡搜索 `设备实体` 或 `Device entities`，专用卡搜索型号，例如 `SNZB-09P`，按名称、区域和地址尾号选中设备，再点 **保存**。有多台同型号设备时，每台可以单独放置。
 
 搜索结果只有「手动」时，先确认集成已启用，再强制刷新浏览器。设备已出现但控件不可用时，先到 **设置 → 设备与服务 → 实体** 检查对应实体是否已启用。
 
@@ -82,17 +86,17 @@
 
 > **Unofficial integration** · Oniums maintains this project independently under the [Apache 2.0 license](LICENSE) and does not speak for SONOFF. The bundled [device images](custom_components/sonoff_toolkit/www/devices/NOTICE.md) come from Zigbee2MQTT under a separate license. Brand and model names identify compatible devices.
 
-Toolkit for SONOFF supports 11 SONOFF device models in Home Assistant. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
+The [device catalog](docs/devices.md) lists 77 SONOFF models and variants plus two additional matches. Toolkit for SONOFF provides dedicated cards for 11 models and native HA entity controls for other devices. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
 
 **Moving from ZHA Quirks Lab** · Starting with v0.7.0, the domain is `sonoff_toolkit`. Back up your configuration, remove the old integration and its files in Marketplace, then restart HA before installing the new integration. Keep ZHA and your paired devices. Re-add manual cards and review automations that reference old blueprints.
 
-1. Set up **ZHA** on **Home Assistant 2026.12.2 or later**. [Install from Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration), restart if prompted, then [enable the integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit).
+1. Set up **ZHA** or **Zigbee2MQTT with HA MQTT discovery** on **Home Assistant 2026.12.2 or later**. [Install from Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=ha-sonoff-toolkit&category=integration), restart if prompted, then [enable the integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=sonoff_toolkit).
 2. Refresh your browser and open **Toolkit for SONOFF** in the sidebar. Already paired devices appear automatically. ZHA may briefly reload when applying a quirk for the first time.
-3. To use another dashboard, choose **Edit → Add card**. Search for `Toolkit for SONOFF` for the automatic list or a model such as `SNZB-06P24` for a single device.
+3. To use another dashboard, choose **Edit → Add card**. Search for `Toolkit for SONOFF` for the automatic list or `Device entities` for one device. Search by model for a dedicated ZHA card.
 
 If a control is missing, check the device’s enabled entities. For an existing SNZB-09P automation, check whether you need to replace the previous `siren` action with the new alarm `switch`. Install future updates through Marketplace and refresh after restarting.
 
-**Compatibility** · See the [model and test table](#支持哪些设备). SNZT-03P and SNZT-04P may also appear over Matter if HA exposes a matching product name or model. Other listed devices use ZHA. Battery, tamper, light and delay controls depend on the entities available. Existing manufacturer/model quirks take precedence, independently for each model.
+**Compatibility** · See the [model and test table](#支持哪些设备). SNZT-03P and SNZT-04P may also appear over Matter if HA exposes a matching product name or model. Zigbee2MQTT uses entity cards, including for models with dedicated ZHA cards. Pairing and available features depend on the source integration. Battery, tamper, light and delay controls depend on the entities available. Existing manufacturer/model quirks take precedence, independently for each model.
 
 **Installation issues** · In **Settings → Marketplace → Add from link**, paste `https://github.com/Oniums/ha-sonoff-toolkit`, choose **Integration** and follow GitHub authorization if prompted. The remote catalog preview may lack an icon before installation. After setup, restart HA and hard-refresh the browser if the picker shows only **Manual**. Check the device model, transport and enabled entities before pairing again.
 

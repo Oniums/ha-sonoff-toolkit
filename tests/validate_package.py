@@ -23,8 +23,8 @@ def require(condition: bool, label: str) -> None:
         raise ValueError(label)
 
 
-def check_png(data: bytes, size: int) -> None:
-    """Reject missing, truncated, corrupt and wrongly sized branding."""
+def check_png(data: bytes, size: int, *, picture: bool = False) -> None:
+    """Require RGBA branding and allow grayscale with alpha on upstream pictures."""
     require(data.startswith(b"\x89PNG\r\n\x1a\n"), "PNG signature")
     offset = 8
     chunks = []
@@ -35,7 +35,8 @@ def check_png(data: bytes, size: int) -> None:
         require(offset <= len(data) and crc32(block) == int.from_bytes(data[offset-4:offset]), "PNG checksum")
         chunks.append(block[:4])
         if block[:4] == b"IHDR":
-            require(unpack(">II", block[4:12]) == (size, size) and block[13] == 6, "RGBA dimensions")
+            require(unpack(">II", block[4:12]) == (size, size), "PNG dimensions")
+            require(block[13] in ({4, 6} if picture else {6}), "PNG color type")
     require(chunks[:1] == [b"IHDR"] and b"IDAT" in chunks and chunks[-1] == b"IEND"
             and offset == len(data), "incomplete PNG")
 
@@ -44,17 +45,12 @@ def check_pictures(files: dict[str, bytes]) -> None:
     """Verify all offline product pictures and the accompanying license."""
     prefix = BASE + "www/devices/"
     inventory = files.get(prefix + "SHA256SUMS", b"").decode().splitlines()
-    expected = {"SNZB-01M.png",
-                "SNZB-01P.png",
-                "SNZB-03P.png",
-                "SNZB-03PR2.png",
-                "SNZT-03P.png",
-                "SNZB-04P.png",
-                "SNZB-04PR2.png",
-                "SNZT-04P.png",
-                "SNZB-06P.png",
-                "SNZB-06P24.png",
-                "SNZB-09P.png", "LICENSE"}
+    source = files[BASE + "www/catalog.js"].decode()
+    data = source.split("export const families = ", 1)[1].split(";", 1)[0]
+    models = [model for _, _, _, names in json.loads(data) for model in names.split()]
+    require(len(set(models)) == len(models) == 79, "unique catalog models")
+    expected = {m.replace("/", "-") + ".png" for m in models if m != "TH03-z"}
+    expected.add("LICENSE")
     names = {path.removeprefix(prefix) for path in files if path.startswith(prefix)}
     require(names == expected | {"NOTICE.md", "SHA256SUMS"}, "device image inventory")
     require(b"GNU GENERAL PUBLIC LICENSE" in files[prefix + "LICENSE"]
@@ -63,7 +59,7 @@ def check_pictures(files: dict[str, bytes]) -> None:
         f"{sha256(files[prefix + name]).hexdigest()}  {name}" for name in expected
     ), "device image checksum")
     for name in expected - {"LICENSE"}:
-        check_png(files[prefix + name], 150 if name == "SNZB-01M.png" else 512)
+        check_png(files[prefix + name], 150 if name == "SNZB-01M.png" else 512, picture=True)
 
 
 def verify(files: dict[str, bytes], expected: str) -> None:

@@ -25,6 +25,8 @@ const usable = (v) =>
   !["", "unknown", "unavailable"].includes(String(v).trim().toLowerCase());
 function firmware(h, d, entries = deviceEntries(h, d)) {
   let value = d?.sw_version;
+  // Z2M sets its bridge version when the device software build is unknown.
+  if (transport(d) === "mqtt" && /^Zigbee2MQTT\s/i.test(value)) value = null;
   if (!usable(value)) {
     for (const ref of entries) {
       const attrs = h.states[ref.entity_id]?.attributes;

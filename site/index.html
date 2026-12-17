@@ -289,8 +289,8 @@
         set(
           "#intro",
           t(
-            "在 Home Assistant 里使用 SONOFF 按键、传感器和报警器。需要 HA @@MINIMUM@@ 或更新版本并配置 ZHA。",
-            "Use SONOFF remotes, sensors and sirens in Home Assistant. Requires HA @@MINIMUM@@ or later with ZHA configured.",
+            "在 Home Assistant @@MINIMUM@@ 或更新版本里使用 ZHA 或 Zigbee2MQTT 接入的设备。",
+            "Find devices using ZHA or Zigbee2MQTT in Home Assistant @@MINIMUM@@ or later.",
           ),
         );
         set(".cta", t("打开 Marketplace", "Open Marketplace"));
@@ -310,6 +310,7 @@
         via.replaceChildren(
           new Option(t("全部接入方式", "All transports"), ""),
           new Option("ZHA", "ZHA"),
+          new Option("Zigbee2MQTT", "Zigbee2MQTT"),
           new Option("Matter", "Matter"),
         );
         via.value = old;
