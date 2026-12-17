@@ -5,9 +5,12 @@ import sys
 from unittest.mock import Mock, patch
 
 import probatio
+from homeassistant.components import update
 from homeassistant.components.blueprint import websocket_api as blueprint
 from homeassistant.components.config import device_registry
+from homeassistant.components.history import websocket_api as history
 from homeassistant.components.logbook import websocket_api as logbook
+from homeassistant.components.trace import websocket_api as trace
 from homeassistant.components.zha import websocket_api as zha
 from homeassistant.components.zha.services import SERVICE_SCHEMAS
 from homeassistant.exceptions import Unauthorized
@@ -24,7 +27,7 @@ def validate() -> None:
     attr = dict(cluster, attribute=5)
     all_commands = {
         getattr(f, "_ws_command", None): f
-        for m in [zha, logbook, device_registry, blueprint, checks]
+        for m in [zha, update, history, trace, logbook, device_registry, blueprint, checks]
         for f in vars(m).values()
         if hasattr(f, "_ws_schema")
     }
@@ -39,6 +42,14 @@ def validate() -> None:
         "blueprint/save": dict(recipe, yaml="blueprint: {}", allow_override=False,
                                source_url="https://github.com/Oniums/ha-sonoff-toolkit"),
         "blueprint/substitute": dict(recipe, input={"source": "binary_sensor.door"}),
+        "history/history_during_period": {
+            "entity_ids": ["sensor.rssi"], "start_time": "2026-12-14T05:32:04.100Z",
+            "significant_changes_only": False, "include_start_time_state": True,
+            "no_attributes": True,
+        },
+        "update/release_notes": {"entity_id": "update.device", "language": "en"},
+        "trace/list": {"domain": "automation", "item_id": "example"},
+        "trace/get": {"domain": "automation", "item_id": "example", "run_id": "sample"},
         "zha/device": device,
         "zha/devices": {},
         "zha/devices/reconfigure": device,

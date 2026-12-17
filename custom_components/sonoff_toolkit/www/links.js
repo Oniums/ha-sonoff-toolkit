@@ -1,6 +1,7 @@
+import { localize } from "./locale.js";
+import { diagnosis } from "./diagnostics.js";
 import { showScenes, isButton } from "./scenes.js";
 import {
-  chinese,
   deviceLabel,
   ieee,
   uniqueId,
@@ -9,6 +10,7 @@ import {
   unchanged,
 } from "./identity.js";
 const style = `
+.trace-box,.trace-list,.trace-box>div{display:grid;gap:9px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}.trace-box{padding-block:12px;border-top:1px solid var(--line)}.trace-step{border-inline-start:3px solid var(--accent);padding-inline-start:9px}.trace-step time{display:block;color:var(--muted);font-size:12px}.trace-step b{color:var(--error-color,#b34);font-size:13px}
 :host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--blue)}
 :host([hidden]),[hidden]{display:none!important}
 *{box-sizing:border-box}
@@ -28,6 +30,9 @@ svg{width:18px;height:18px;flex:none}
 .pad-tabs button{padding:6px 0;font-size:12px;font-weight:600}
 .pad-tabs small{display:block;font-weight:400;font-size:11px}
 .pad-tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}
+.pad-row .pad-test{grid-column:2}.pad-row button{font-size:12px;padding:3px;min-height:32px}.pad-row .pad-conflict{color:var(--error-color,#c33)}
+.pad-row.pressed, .pad-tabs .pressed{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+@container(max-width:305px){.pad-row .pad-test{grid-column:1}}
 .pad-page{gap:10px}.pad-row{display:grid;align-items:center;grid-template-columns:3.4em minmax(0,1fr) minmax(74px,26%);gap:6px;font-size:13px;min-height:40px}
 .pad-row strong{font-weight:550}.pad-row small,.pad-row a{grid-column:2/-1}
 .pad-row select{padding-inline:5px;text-overflow:ellipsis}
@@ -106,9 +111,10 @@ class Links extends HTMLElement {
     }
   }
   t(zh, en) {
-    return chinese(this.h) ? zh : en;
+    return localize(this.h, zh, en);
   }
   open(mode) {
+    this.run?.close?.();
     this.mode = mode;
     this.run = {};
     for (const b of this.shadowRoot.querySelectorAll("nav button"))
@@ -509,19 +515,25 @@ class Links extends HTMLElement {
         const links = (result.automation || [])
           .map((key) => this.h.states[key])
           .filter((e) => e?.attributes.id)
-          .map((e) =>
-            this.editLink(
-              e.attributes.id,
-              e.attributes.friendly_name || e.entity_id,
-            ),
+          .map((e) => diagnosis(this, run, e));
+        if (!links.length)
+          this.$("#related").textContent = this.t(
+            "暂无关联自动化。",
+            "No related automations.",
           );
-        if (links.length)
+        else
           this.$("#related").append(
             this.t("相关自动化", "Related automations"),
             ...links,
           );
       })
-      .catch(() => {});
+      .catch(() => {
+        if (this.valid(run))
+          this.$("#related").textContent = this.t(
+            "关联规则读取失败，请重新打开。",
+            "Unable to read related rules. Reopen to retry.",
+          );
+      });
   }
   editLink(id, title) {
     const link = document.createElement("a");

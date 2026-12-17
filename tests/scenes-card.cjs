@@ -647,3 +647,290 @@ test("saved versioned blueprints survive a failed POST and repeated confirmation
     "edited",
   );
 });
+
+test("edit and remove only intact button maps, reject concurrent edits and highlight physical presses", async (t) => {
+  const p = await demo(t),
+    c = p.locator(tag(models[1]));
+  await p.evaluate(async () => {
+    const { buttonInputs } = await import("/buttons.js");
+    const key = "sonoff_toolkit_" + "a".repeat(32);
+    const input = buttonInputs("sample1", [
+      {
+        type: "remote_button_double_press",
+        subtype: "button_2",
+        target: "light.entry",
+        action: "turn_off",
+      },
+    ]);
+    window.existing = {
+      id: key,
+      alias: "Old name",
+      use_blueprint: { path: "sonoff_toolkit/press-v1.yaml", input },
+    };
+    const previous = h.callWS;
+    refresh({
+      connection: {
+        subscribeEvents: async (fn) => {
+          window.pushPress = fn;
+          return () => (window.closedSession = true);
+        },
+      },
+      states: {
+        ...h.states,
+        "automation.existing": { attributes: { id: key } },
+      },
+      callWS: async (q) =>
+        q.type === "search/related"
+          ? { automation: ["automation.existing"] }
+          : previous(q),
+      callApi: async (method, ...args) =>
+        method === "GET"
+          ? structuredClone(existing)
+          : writes.push([method, ...args]),
+    });
+  });
+  await c.locator("#scenes").click();
+  await c.locator("#bp-create").waitFor();
+  assert.equal(await c.locator("#bp-name").inputValue(), "Old name");
+  const row = c.locator("#pad-2-double");
+  assert.equal(await row.locator(".pad-action").inputValue(), "turn_off");
+  await p.evaluate(() =>
+    pushPress({
+      data: { device_id: "other", endpoint_id: 2, command: "double" },
+    }),
+  );
+  assert.equal(await c.locator(".pressed").count(), 0);
+  await p.evaluate(() =>
+    pushPress({
+      data: { device_id: "sample1", endpoint_id: 2, command: "double" },
+    }),
+  );
+  assert.ok(await row.isVisible());
+  p.once("dialog", (d) => d.accept());
+  await row.locator(".pad-test").click();
+  assert.deepEqual(await p.evaluate(() => writes[0]), [
+    "light",
+    "turn_off",
+    { entity_id: "light.entry" },
+  ]);
+  await row.locator(".pad-action").selectOption("turn_on");
+  await submit(c);
+  assert.match(
+    await p.evaluate(() => writes.at(-1)[1]),
+    /sonoff_toolkit_a{32}$/,
+  );
+  assert.equal(
+    await p.evaluate(
+      () =>
+        writes.at(-1)[2].use_blueprint.input.sequence[0].choose[0].sequence[0]
+          .action,
+    ),
+    "light.turn_on",
+  );
+  assert.ok(await p.evaluate(() => closedSession));
+  await c.locator("#scenes").click();
+  await c.locator("#scenes").click();
+  await c.locator("#pad-key-2").click();
+  await row.locator(".pad-clear").click();
+  await c.locator("#bp-create").click();
+  assert.match(await c.locator("#confirm").innerText(), /删除/);
+  await p.evaluate(() => (existing.alias = "changed elsewhere"));
+  await c.locator("#confirm").click();
+  await c.locator("#feedback[role=alert]").waitFor();
+  assert.equal(
+    await p.evaluate(() => writes.filter((x) => x[0] === "DELETE").length),
+    0,
+  );
+  await c.locator("#scenes").click();
+  await c.locator("#scenes").click();
+  await c.locator("#pad-key-2").click();
+  await row.locator(".pad-clear").click();
+  await c.locator("#bp-create").click();
+  await c.locator("#confirm").click();
+  await c.locator("#feedback").filter({ hasText: "已删除" }).waitFor();
+  assert.equal(await p.evaluate(() => writes.at(-1)[0]), "DELETE");
+});
+test("copy empty cells only and lock a conflicting external gesture", async (t) => {
+  const p = await demo(t),
+    c = p.locator(tag(models[0])).first();
+  await p.evaluate(async () => {
+    const { buttonInputs } = await import("/buttons.js");
+    const key = "sonoff_toolkit_" + "b".repeat(32);
+    const orig = h.callWS;
+    const presses = ["short", "long", "double"].map((x) => ({
+      type: "remote_button_" + x + "_press",
+      subtype: "button",
+      target: "light.entry",
+      action: "turn_on",
+    }));
+    refresh({
+      devices: {
+        ...h.devices,
+        second: {
+          ...h.devices.sample0,
+          id: "second",
+          identifiers: [["zha", "second"]],
+        },
+      },
+      states: {
+        ...h.states,
+        "automation.source": { attributes: { id: key } },
+        "automation.other": { attributes: { id: "custom" } },
+      },
+      callWS: (q) =>
+        q.type === "search/related"
+          ? {
+              automation: [
+                q.item_id === "second"
+                  ? "automation.source"
+                  : "automation.other",
+              ],
+            }
+          : orig(
+              q.device_id === "second" ? { ...q, device_id: "sample0" } : q,
+            ).then((xs) =>
+              q.device_id === "second"
+                ? xs.map((x) => ({ ...x, device_id: "second" }))
+                : xs,
+            ),
+      callApi: async (method, url) =>
+        url.endsWith("custom")
+          ? {
+              trigger: [{ domain: "zha", device_id: "sample0", ...presses[1] }],
+            }
+          : {
+              use_blueprint: {
+                path: "sonoff_toolkit/press-v1.yaml",
+                input: buttonInputs("second", presses),
+              },
+            },
+    });
+  });
+  await c.locator("#scenes").click();
+  await c.locator("#pad-1-short .pad-target").selectOption("scene.movies");
+  await c.locator(".pad-copy").selectOption("second");
+  await c.locator(".pad-fill").click();
+  await c.locator("#feedback").filter({ hasText: "已填入 1" }).waitFor();
+  assert.equal(
+    await c.locator("#pad-1-short .pad-target").inputValue(),
+    "scene.movies",
+  );
+  assert.equal(
+    await c.locator("#pad-1-double .pad-target").inputValue(),
+    "light.entry",
+  );
+  assert.equal(await c.locator("#pad-1-long a").count(), 1);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("trace diagnostics scope the selected automation, hide variables and reject stale runs", async (t) => {
+  const p = await demo(t),
+    c = p.locator(tag(models[1]));
+  await p.evaluate(() => {
+    const ref = {
+      domain: "automation",
+      item_id: "example",
+      run_id: "r1",
+      timestamp: { start: "2026-12-14T08:28:11Z" },
+      script_execution: "error",
+    };
+    refresh({
+      states: {
+        ...h.states,
+        "automation.sample": {
+          entity_id: "automation.sample",
+          attributes: { id: "example" },
+        },
+      },
+      callWS: async (q) => {
+        if (q.type === "search/related")
+          return { automation: ["automation.sample"] };
+        if (q.type === "trace/list")
+          return [ref, { ...ref, item_id: "other", run_id: "r2" }];
+        if (
+          q.type === "trace/get" &&
+          q.run_id === "r1" &&
+          q.item_id === "example"
+        )
+          return {
+            ...ref,
+            trace: {
+              "trigger/0": [
+                {
+                  changed_variables: {
+                    private: "sensitive",
+                    trigger: {
+                      event: { data: { endpoint_id: 2, command: "double" } },
+                    },
+                  },
+                },
+              ],
+              "action/0": [
+                {
+                  error: "sensitive",
+                  result: {
+                    params: {
+                      domain: "light",
+                      service: "turn_on",
+                      target: { entity_id: "light.entry" },
+                    },
+                  },
+                },
+              ],
+            },
+          };
+        throw Error(q.type);
+      },
+    });
+  });
+  await c.locator("#automation").click();
+  await c.locator(".trace-toggle").click();
+  const trace = c.locator(".trace-list");
+  assert.match(await trace.innerText(), /执行出错/);
+  assert.match(await trace.innerText(), /ZHA · 2 · double/);
+  assert.doesNotMatch(await trace.innerText(), /sensitive/);
+  assert.equal(await c.locator(".trace-box option").count(), 1);
+  if (process.env.TOOLKIT_SCREENSHOTS)
+    await c.screenshot({
+      path: process.env.TOOLKIT_SCREENSHOTS + "/trace.png",
+    });
+  await p.evaluate(() => refresh({ user: { is_admin: false } }));
+  assert.equal(await trace.count(), 0);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("a future button slot keeps the entire map in the native editor", async (t) => {
+  const p = await demo(t),
+    c = p.locator(tag(models[1]));
+  await p.evaluate(async () => {
+    const { buttonInputs } = await import("/buttons.js");
+    const key = "sonoff_toolkit_" + "c".repeat(32);
+    const orig = h.callWS;
+    const slots = ["button_1", "button_5"].map((subtype) => ({
+      type: "remote_button_short_press",
+      subtype,
+      target: "light.entry",
+      action: "turn_on",
+    }));
+    const input = buttonInputs("sample1", slots);
+    refresh({
+      states: { ...h.states, "automation.future": { attributes: { id: key } } },
+      callWS: async (q) =>
+        q.type === "search/related"
+          ? { automation: ["automation.future"] }
+          : q.type === "device_automation/trigger/list"
+            ? [...(await orig(q)), input.presses[1]]
+            : orig(q),
+      callApi: async () => ({
+        id: key,
+        alias: "Extended map",
+        use_blueprint: { path: "sonoff_toolkit/press-v1.yaml", input },
+      }),
+    });
+  });
+  await c.locator("#scenes").click();
+  await c.locator("#pad-1-short a").waitFor();
+  assert.notEqual(await c.locator("#bp-name").inputValue(), "Extended map");
+  assert.ok(await c.locator("#bp-create").isDisabled());
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});

@@ -1,3 +1,4 @@
+import { messages } from "./locale.js";
 // SNZB-09P dashboard card, distributed with Toolkit for SONOFF.
 import { DeviceCard, register } from "./shared.js";
 const product = "SNZB-09P";
@@ -68,8 +69,7 @@ const product = "SNZB-09P";
       renamed: "所选设备不可用",
     },
   };
-  const strings = (hass) =>
-    /^zh/i.test(hass?.language || navigator.language) ? labels.zh : labels.en;
+  const strings = (hass) => messages(hass, labels.zh, labels.en);
   const available = (state) =>
     state && !["unknown", "unavailable"].includes(state.state);
   const binary = (state) => state && ["on", "off"].includes(state.state);

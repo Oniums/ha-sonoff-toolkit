@@ -6,7 +6,9 @@
 
 在 Home Assistant 里配对设备后，**Toolkit for SONOFF** 会在侧栏自动显示设备卡片。点选色块就能调整检测区间，展开报警设置就能选音色、调音量。
 
-目前支持 **11 款 SONOFF 设备**，提供 **5 个自动化蓝图**。
+目前支持 **11 款 SONOFF 设备**，提供 **5 个自动化蓝图**。设备多时，可以按房间、类型和电量筛选，把常用的几台加到收藏。
+
+**开发版 0.8.0b0** 还可以[修改已保存的按键动作](docs/guide.md#按键配置)、[排查自动化](docs/guide.md#排查自动化)、[查看信号趋势和固件、迁移设备设置](docs/guide.md#设备管理)。下面的安装链接指向已发布版本，功能以安装的版本为准。
 
 <p align="center">
   <img src="docs/snzb06p24-controls.png" alt="SNZB-06P24 的七段检测区间、灵敏度和空间学习入口" width="320" align="top">
@@ -33,8 +35,8 @@
 
 | 型号 / Model | 接入 / Transport | 卡片功能 / Controls and readings | [回归测试 / Tests](docs/development.md#running-the-tests) |
 | --- | --- | --- | --- |
-| SNZB-01P | ZHA | 最近按键动作、时间、手势联动 / Button history and gestures | [按键](tests/scenes-card.cjs) |
-| SNZB-01M | ZHA | 四键分辨、最近动作、按键联动 / Per-button actions and history | [四键](tests/scenes-card.cjs) |
+| SNZB-01P | ZHA | 最近动作、时间、手势配置与复制 / Last press, time and gesture mapping with copy | [按键](tests/scenes-card.cjs) |
+| SNZB-01M | ZHA | 四键分辨、最近动作、最多 16 项联动 / Last press and up to 16 gesture assignments | [四键](tests/scenes-card.cjs) |
 | SNZB-03P | ZHA | 移动、光照状态、无人延时 / Motion, light state and clear delay | [移动与延时](tests/scenes-card.cjs) |
 | SNZB-03PR2 | ZHA | 移动、变化时间、联动 / Motion, timestamp and scenes | [移动](tests/scenes-card.cjs) |
 | SNZT-03P | ZHA / Matter | 移动、变化时间、联动 / Motion, timestamp and scenes | [接入与照明](tests/scenes-card.cjs) |
@@ -96,9 +98,13 @@ If a control is missing, check the device’s enabled entities. For an existing 
 
 **Daily use** · Identify similar devices by name, area and suffix. Offline devices remain listed. A confirmed departure or deletion hides the card. If the device returns with a new HA ID, select it again on manual cards. Keep people outside the detection area during space learning and wait for the sensor’s result. A countdown alone cannot confirm success.
 
-**Button setup** · Administrators can open **Buttons** on a paired 01M or 01P. Choose a target and action for each gesture. Switch between the four 01M buttons without losing selections. The 01M supports up to 16 assignments. The 01P normally offers single, double and long presses. Only gestures reported by ZHA can be assigned. Choose **Review buttons → Save and enable** to save the filled rows as one automation. Blank rows are skipped. Existing linked assignments can be edited in HA.
+**Button setup** · Administrators can open **Buttons** on a paired 01M or 01P. Choose a target and action for each gesture. Switch between the four 01M buttons without losing selections. The 01M supports up to 16 assignments. The 01P normally offers single, double and long presses. Only gestures reported by ZHA can be assigned. Choose **Review buttons → Save and enable** to save the filled rows as one automation. Blank rows are skipped. In the 0.8 beta, open Buttons to edit a recognized Toolkit rule in place or copy blank rows from the same model. Clearing the last assignment offers to delete that rule. **Test** sends a real action after confirmation. Edit custom rules in HA.
 
 **Administrators** · Open **Scenes** for sensor lighting, left-open alerts, siren alerts and low-battery notifications. Review the target before saving. Without an arming helper the siren can sound on every matching transition. If saving is interrupted, check **Settings → Automations & scenes** before retrying. Use **Automation** for custom rules, **Binding** for compatible ZHA pairs, and **⋮** for management. Read back written values. A submitted request does not confirm a device response. Matter devices have no Zigbee tools.
+
+**Management in the 0.8 beta** · Search by model, area or IEEE and pin favorites in this browser. Open **Automation → Execution traces** to review recent runs. Under **⋮**, **Health** uses ZHA snapshots and Recorder history. **Backup** can transfer supported settings between two devices of the same model and transport. Review the differences and recheck automation references manually. **Firmware** only reads HA update entities and version changes. It never installs firmware.
+
+**Languages** · English and Simplified Chinese, with a Spanish preview for setup and common controls. Untranslated labels fall back to English. The [offline compatibility guide](docs/development.md#compatibility-guide) can be built from the table above.
 
 **Rollback** · Back up HA before an update. For a failed upgrade, restore the pre-update backup, restart and refresh. To uninstall, disable affected automations first, remove the Toolkit entry and its Marketplace files, restart and check entity references. Removing a card does not stop automations or remove imported blueprints.
 

@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Activar Toolkit for SONOFF",
+        "description": "Oniums mantiene esta integración de código abierto de forma independiente. No representa a SONOFF. Al aplicar la compatibilidad con un SNZB-09P o SNZB-06P24 ya vinculado, ZHA puede reiniciarse y los dispositivos Zigbee podrían quedar temporalmente sin conexión."
+      }
+    },
+    "abort": {
+      "already_configured": "Toolkit for SONOFF ya está configurado."
+    }
+  }
+}

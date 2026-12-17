@@ -49,7 +49,7 @@ def verify(files: dict[str, bytes], expected: str) -> None:
             continue
         relative = name.removeprefix(BASE)
         require(name.startswith(BASE) and bool(re.fullmatch(
-            r"(?:(?:quirks/)?[a-z_][a-z0-9_]*\.py|manifest\.json|translations/(?:en|zh-Hans)\.json"
+            r"(?:(?:quirks/)?[a-z_][a-z0-9_]*\.py|manifest\.json|translations/(?:en|zh-Hans|es)\.json"
             r"|brand/icon(?:@2x)?\.png|www/[a-z0-9-]+\.js|www/blueprints/[a-z0-9-]+\.yaml)",
             relative)), f"unexpected package path {name}")
         if name.endswith(".png"):
@@ -83,7 +83,7 @@ def verify(files: dict[str, bytes], expected: str) -> None:
             hacs["name"] == manifest["name"] == "Toolkit for SONOFF", "Marketplace metadata")
     require(manifest["documentation"] == REPO and manifest["issue_tracker"] == REPO + "/issues",
             "repository links")
-    for lang in ("en", "zh-Hans"):
+    for lang in ("en", "zh-Hans", "es"):
         config = json.loads(files[BASE + f"translations/{lang}.json"])["config"]
         require(bool(config["abort"]["already_configured"]) and
                 all(config["step"]["user"][k] for k in ("title", "description")), lang)

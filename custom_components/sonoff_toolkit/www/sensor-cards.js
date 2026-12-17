@@ -1,3 +1,4 @@
+import { localize } from "./locale.js";
 import { DeviceCard, register } from "./shared.js";
 import { chinese } from "./identity.js";
 import { illustration } from "./art.js";
@@ -127,12 +128,12 @@ class SensorCard extends DeviceCard {
     const h = this._hass,
       d = h.devices?.[this.deviceId],
       lang = chinese(h) ? 0 : 1,
-      t = (zh, en) => (lang ? en : zh);
+      t = (zh, en) => localize(h, zh, en);
     const { product, kind } = this.constructor;
     const button = kind === "button",
       contact = kind === "contact";
     this.$("h2").textContent =
-      d?.name_by_user || names[product === "SNZB-01M" ? "quad" : kind][lang];
+      d?.name_by_user || t(...names[product === "SNZB-01M" ? "quad" : kind]);
     const states = active
       ? this.entries.map((e) => h.states[e.entity_id]).filter(Boolean)
       : [];

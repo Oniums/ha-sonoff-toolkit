@@ -64,8 +64,11 @@ header small{color:var(--mute);font-size:12px}
 header h2{font-size:19px;font-weight:650;margin:0;overflow-wrap:anywhere}
 header button{font-size:22px;border:0;padding:2px;min-width:38px;color:var(--mute)}
 header button:hover{background:var(--shade)}
-nav{padding:0 18px;border-bottom:1px solid var(--line);gap:0;flex:none}
-nav button{flex:1;font-weight:600;color:var(--mute);border-radius:0;border:0;border-bottom:3px solid transparent;min-height:46px;padding:8px 4px}
+.restore-choices{gap:0;background:var(--shade);padding:8px 14px;border-radius:12px}
+.restore-choices legend{font-weight:600}.restore-choices label{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer;overflow-wrap:anywhere}
+.restore-choices input{width:18px;height:18px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
+.trend{background:var(--shade);padding:12px;border-radius:12px}.trend svg{display:block;width:100%;max-height:82px;margin:6px 0}nav{flex-wrap:wrap;padding:0 18px;border-bottom:1px solid var(--line);gap:0;flex:none}
+nav button{flex:1 1 23%;min-width:0;font-weight:600;color:var(--mute);border-radius:0;border:0;border-bottom:3px solid transparent;min-height:46px;padding:8px 4px}
 nav button[aria-pressed=true]{color:var(--blue);border-bottom-color:currentColor}
 main,aside{overflow-y:auto;overscroll-behavior:contain;padding:19px 24px 24px;min-height:0}
 section,aside,fieldset,.stack{display:grid;gap:15px;grid-template-columns:minmax(0,1fr);align-items:start}
@@ -131,7 +134,7 @@ details[open] summary{margin-bottom:12px}
 @media(max-width:540px){
 dialog{border-radius:16px;max-height:95dvh}
 header{padding:12px 14px;gap:7px}header h2{font-size:16px}header svg{width:38px;height:40px}header small{font-size:11px}
-nav{padding:0 6px}nav button{font-size:12px;padding-inline:1px;overflow-wrap:anywhere}
+nav{padding:0 6px}nav button{font-size:12px;flex-basis:25%;padding-inline:1px;overflow-wrap:anywhere}
 main,aside{padding:15px}section,aside,fieldset{gap:13px}
 .facts{gap:10px}.summary{gap:5px;padding:12px}.summary b{font-size:14px}.cols{grid-template-columns:minmax(0,1fr)}
 .event{flex-wrap:wrap;gap:6px}.event time{font-size:11px;max-width:84px}

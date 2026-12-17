@@ -37,7 +37,7 @@ python -m pytest -q
 To exercise all dashboard cards, use Node.js 22 with Playwright Core and Chrome installed. Set `CHROME_BIN` to the Chrome executable if it is outside the standard installation path.
 
 ```sh
-node --test tests/*-card.cjs
+node --test --test-concurrency=1 tests/*-card.cjs
 ```
 
 Install [the pinned HA dependencies](../requirements-ha-test.txt) in a clean environment. The checks run locally after installation. They use temporary configuration directories, synthetic device events, mocked HTTP/static registration and in-memory services. They do not contact a coordinator or validate physical effects.
@@ -65,6 +65,20 @@ The [button dispatch check](../tests/validate_buttons.py) also needs Node.js 22.
 - Before publishing, verify the actual download, connection to GitHub, remote icon preview, post-install icon, update and rollback in a disposable HA installation. Check administrator and regular accounts. For physical alarms and deletion tests use dedicated devices with explicit permission.
 
 Use the HA [config entry lifecycle](https://developers.home-assistant.io/docs/config_entries_index/), [unload guidance](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/config-entry-unloading/) and [custom card interface](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-card/) as implementation references. The [HACS integration](https://github.com/hacs/integration/blob/main/custom_components/hacs/__init__.py) is a community example. These checks are project conventions, with no claim of HA certification or default catalog listing.
+
+## Compatibility guide
+
+Run `python scripts/build_site.py /tmp/toolkit-site` and open the generated `index.html`. The [builder](../scripts/build_site.py) combines the [HTML template](../site/index.html), README support table, minimum HA version and manifest version. Search and filters work offline. Links to installation, support and the full guide require a network connection. The [browser test](../tests/site-card.cjs) covers both languages and the Matter filter.
+
+Keep `translations/{en,zh-Hans,es}.json` aligned for HA setup. Card strings use `www/locale.js`. English and Chinese are the complete source pairs. Spanish is a preview and falls back to English for missing labels. Do not localize entity IDs, firmware strings or user-entered names. Test a regional language tag and fallback after a live language change.
+
+### Catalog and publication
+
+1. Check public repository metadata, a clear independent-maintainer description, topics, issue tracking, the model table, brand files and the installation link. Suggested topics include `home-assistant`, `sonoff`, `zha` and `zigbee`.
+2. Run [Tests](../.github/workflows/tests.yml) and [Marketplace validation](../.github/workflows/validate.yml) on the intended revision. Retain successful HACS and hassfest run links with no ignored checks. The pinned HA test version is the compatibility baseline. Retest against newer HA and ZHA versions before claiming support.
+3. Only tag a reviewed revision for publication. A pushed `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCHbN` tag runs the [release workflow](../.github/workflows/release.yml). The tag must match the manifest. Both test suites and catalog checks must pass before the workflow attaches the config overlay and checksum to a GitHub release. Beta tags create prereleases. Verify the published source archive independently.
+4. For catalog review, use a full release after both validations have passed. Follow the [HA catalog guide](https://contributors.home-assistant.io/marketplace/guides/catalog/) and [validation requirements](https://contributors.home-assistant.io/marketplace/reference/validation/). The owner or a major contributor can submit a separate PR adding `Oniums/ha-sonoff-toolkit` alphabetically to the `integration` list in `hacs/default`. Include the release and validation evidence. No workflow submits a PR.
+5. Website deployment is independent. Configure GitHub Pages to use GitHub Actions, then manually dispatch [Publish the compatibility guide](../.github/workflows/pages.yml) from `main`. A regular push does not publish the site.
 
 ## 界面回归参考
 

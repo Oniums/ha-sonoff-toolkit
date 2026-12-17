@@ -1,3 +1,4 @@
+import { messages } from "./locale.js";
 // SNZB-06P24 spatial learning card bundled with Toolkit for SONOFF.
 import { DeviceCard, register } from "./shared.js";
 import { candidates } from "./identity.js";
@@ -184,8 +185,7 @@ const product = "SNZB-06P24";
     again: "Learn again",
     noReply: "No learning status received. Check the device before retrying.",
   };
-  const labels = (hass) =>
-    /^zh/i.test(hass?.language || navigator.language) ? zh : en;
+  const labels = (hass) => messages(hass, zh, en);
   const devices = (h) => candidates(h, product);
   const bounds = [0, 1, 1.5, 2, 2.5, 3, 3.5, 4];
   const bits = [3, 4, 8, 16, 32, 64, 128];

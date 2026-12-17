@@ -291,21 +291,22 @@ test("registered models reflow in both themes, locales and keyboard navigation",
         }
         if (process.env.TOOLKIT_SCREENSHOTS && [390, 1440].includes(width))
           await p.screenshot({
+            timeout: 15000,
             fullPage: true,
             path: `${process.env.TOOLKIT_SCREENSHOTS}/${theme}-${language}-${width}.png`,
           });
       }
     }
   }
-  await p.locator("summary").focus();
+  await p.locator("sonoff-toolkit-snzb09p-card summary").focus();
   await p.keyboard.press("Enter");
   assert.ok(await p.locator("#alarm_duration").isVisible());
   await p.keyboard.press("Space");
   assert.ok(await p.locator("#alarm_duration").isHidden());
   await p.setViewportSize({ width: 390, height: 820 });
-  await p.locator("summary").tap();
+  await p.locator("sonoff-toolkit-snzb09p-card summary").tap();
   assert.ok(await p.locator("#alarm_duration").isVisible());
-  await p.locator("summary").tap();
+  await p.locator("sonoff-toolkit-snzb09p-card summary").tap();
   assert.ok(await p.locator("#alarm_duration").isHidden());
   assert.deepEqual(await p.evaluate(() => writes), []);
 });
@@ -321,7 +322,7 @@ test("sidebar and dashboard reflow under the shortest card while an alarm draft 
   assert.equal(layout[3].left, layout[2].left);
   await size(820);
   checkPacking(await boxes(p), 2);
-  await p.locator("summary").click();
+  await p.locator("sonoff-toolkit-snzb09p-card summary").click();
   await p.locator("#alarm_duration").fill("24");
   const expanded = await boxes(p);
   checkPacking(expanded, 2);
@@ -336,7 +337,7 @@ test("sidebar and dashboard reflow under the shortest card while an alarm draft 
   await size(1200);
   checkPacking(await boxes(p), 3);
   assert.equal(await p.locator("#alarm_duration").inputValue(), "24");
-  await p.locator("summary").click();
+  await p.locator("sonoff-toolkit-snzb09p-card summary").click();
   checkPacking(await boxes(p), 3);
   assert.deepEqual(await p.evaluate(() => writes), []);
 });
@@ -569,6 +570,7 @@ test("manual cards and the list share live readings, hide admin tools and disabl
     panel.shadowRoot.querySelector("sonoff-toolkit-devices").preview = true;
     manual.preview = true;
   });
+  assert.equal(await p.locator("#firmware-center:visible").count(), 0);
   assert.equal(
     await p.locator("#manage:visible, sonoff-toolkit-links:visible").count(),
     0,
@@ -582,4 +584,83 @@ test("manual cards and the list share live readings, hide admin tools and disabl
     0,
   );
   assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("inventory filters by room, address, availability and pin without losing edits", async (t) => {
+  const p = await demo(t, 11);
+  await p.evaluate(() => {
+    refresh({
+      user: { is_admin: true, id: "resident" },
+      devices: {
+        ...h.devices,
+        sample0: { ...h.devices.sample0, area_id: "a" },
+      },
+      areas: { a: { name: "Kitchen" } },
+      states: Object.fromEntries(
+        Object.entries(h.states).map(([id, e]) => [
+          id,
+          {
+            ...e,
+            state: id.endsWith("_2")
+              ? "unavailable"
+              : id === "sensor.cell_0"
+                ? "0"
+                : e.state,
+          },
+        ]),
+      ),
+    });
+  });
+  const count = () => p.locator("ha-card:visible").count();
+  assert.equal(await p.locator('[data-kind="low"] b').innerText(), "1");
+  await p.locator('[data-kind="offline"]').click();
+  assert.equal(await count(), 1);
+  await p.locator("#reset").click();
+  await p.locator("#room").selectOption("a");
+  assert.equal(await count(), 1);
+  await p.locator(".favorite:visible").click();
+  await p.locator("#reset").click();
+  await p.locator('[data-kind="pinned"]').click();
+  assert.equal(await count(), 1);
+  await p.locator("#reset").click();
+  await p.locator("#category").selectOption("button");
+  assert.equal(await count(), 2);
+  await p.locator("#search").fill("0011223344521002");
+  assert.equal(await count(), 1);
+  await p.evaluate(() => refresh({ user: { is_admin: true, id: "another" } }));
+  assert.equal(await count(), 11);
+  assert.equal(await p.locator('[data-kind="pinned"] b').innerText(), "0");
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("Spanish regional locale covers all models and switches back to English without resetting the list", async (t) => {
+  const p = await demo(t, 11);
+  await p.setViewportSize({ width: 320, height: 800 });
+  await p.evaluate(() => refresh({ language: "es-MX" }));
+  assert.equal(
+    await p.locator("[data-kind=all] span").innerText(),
+    "Dispositivos",
+  );
+  assert.match(
+    await p.locator("sonoff-toolkit-snzb01m-card h2").innerText(),
+    /Interruptor/,
+  );
+  assert.match(
+    await p.locator("sonoff-toolkit-snzb09p-card h2").innerText(),
+    /Sirena/,
+  );
+  assert.match(
+    await p.locator("sonoff-toolkit-snzb06p24-card h2").innerText(),
+    /Sensor de presencia/,
+  );
+  assert.equal(
+    await p.evaluate(() => document.documentElement.scrollWidth),
+    320,
+  );
+  await p.evaluate(() => refresh({ language: "fr" }));
+  assert.equal(
+    await p.locator("[data-kind=all] span").innerText(),
+    "All devices",
+  );
+  assert.equal(await p.locator("ha-card").count(), 11);
 });

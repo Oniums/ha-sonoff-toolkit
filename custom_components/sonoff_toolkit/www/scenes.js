@@ -126,7 +126,8 @@ async function showScenes(host, { freshId, label }) {
   if (isButton(d) && menu.length === 1) host.$("#recipe").hidden = true;
   const form = host.$("#params"),
     info = host.$("#feedback");
-  const render = async () => {
+  const render = async (preferred) => {
+    host.run?.close?.();
     const run = (host.run = {});
     const key = select.value;
     form.replaceChildren();
@@ -212,7 +213,16 @@ async function showScenes(host, { freshId, label }) {
         )
         .map((e) => [e.entity_id, label(h, e)]);
       try {
-        pad = await showButtons(host, run, form, product, targets, lang);
+        pad = await showButtons(
+          host,
+          run,
+          form,
+          product,
+          targets,
+          lang,
+          render,
+          preferred,
+        );
         if (!pad || !host.valid(run)) return;
         info.textContent = "";
       } catch (err) {
@@ -297,7 +307,7 @@ async function showScenes(host, { freshId, label }) {
       document.createElement("input"),
     );
     const baseName = `${uniqueId(h, d)} ${lang(...recipes[key])}`;
-    alias.value = baseName;
+    alias.value = pad?.current?.name || baseName;
     alias.maxLength = 160;
     const create = document.createElement("button");
     create.id = "bp-create";
@@ -309,7 +319,7 @@ async function showScenes(host, { freshId, label }) {
     function refresh() {
       create.disabled =
         !alias.value.trim() ||
-        (pad && !pad.selected().length) ||
+        (pad && !pad.current && !pad.selected().length) ||
         Object.values(fields).some(
           (el) => (el.required && !el.value) || !el.checkValidity(),
         );
@@ -345,7 +355,8 @@ async function showScenes(host, { freshId, label }) {
       }
       const picks = pad?.selected();
       if (pad) {
-        if (!picks.length) return;
+        if (!picks.length && !pad.current) return;
+        summary.push(...pad.removed().map((r) => lang("清空 ", "Clear ") + r));
         Object.assign(input, buttonInputs(d.id, picks));
         selected.push(...picks.map((p) => p.target));
         summary.push(...picks.map((p) => p.summary));
@@ -379,25 +390,62 @@ async function showScenes(host, { freshId, label }) {
           name,
           ...summary,
           warning,
-          lang("首次保存会同时导入蓝图。", "First use imports the blueprint."),
+          pad?.current
+            ? picks.length
+              ? lang("将更新原规则。", "Update the existing rule.")
+              : lang("将删除这条按键自动化。", "Delete this button automation.")
+            : lang(
+                "首次保存会同时导入蓝图。",
+                "First use imports the blueprint.",
+              ),
         ]
           .filter(Boolean)
           .join("\n"),
-        lang("保存并启用", "Save and enable"),
+        pad?.current
+          ? picks.length
+            ? lang("保存修改", "Save changes")
+            : lang("确认删除规则", "Delete automation")
+          : lang("保存并启用", "Save and enable"),
         async () => {
           check();
-          if (pad) {
+          if (pad?.current && !picks.length) {
+            await pad.verify(picks);
+            check();
+            await host.h.callApi(
+              "DELETE",
+              "config/automation/config/" + pad.current.key,
+            );
+            if (!host.valid(run)) return;
+            run.close?.();
+            form.hidden = true;
+            host.$("#recipe").hidden = true;
+            host.$("#review").replaceChildren();
+            info.textContent = lang(
+              "已删除该按键规则。",
+              "Button automation deleted.",
+            );
+            return;
+          }
+          if (pad && !pad.current) {
             await pad.verify(picks);
             check();
           }
           const use_blueprint = await install(h, key, input, check);
           check();
-          const id = freshId();
+          if (pad) {
+            await pad.verify(picks);
+            check();
+          }
+          const id = pad?.current?.key || freshId();
           await host.saveAutomation(id, {
+            ...(pad?.current?.config.description != null
+              ? { description: pad.current.config.description }
+              : {}),
             alias: name,
             use_blueprint,
           });
           if (host.run !== run) return;
+          run.close?.();
           form.hidden = true;
           host.$("#recipe").hidden = true;
           host.$("#review").replaceChildren(host.editLink(id, name));

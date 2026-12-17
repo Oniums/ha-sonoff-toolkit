@@ -1,0 +1,61 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("playwright-core");
+
+test("offline catalog uses the model table and preserves search across languages", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "toolkit-site-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync("python3", [join(__dirname, "../scripts/build_site.py"), dir]);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN || undefined,
+    channel: "chrome",
+    chromiumSandbox: process.env.CHROME_SANDBOX === "1",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    locale: "en",
+    offline: true,
+    viewport: { width: 1280, height: 880 },
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(pathToFileURL(join(dir, "index.html")).href);
+  const models = page.locator("#models article");
+  assert.equal(await models.count(), 11);
+  assert.ok(
+    await page.locator("header img").evaluate((el) => el.naturalWidth > 0),
+  );
+  assert.equal(await page.locator("h1").textContent(), "Find your device");
+  if (process.env.TOOLKIT_SCREENSHOTS)
+    await page.screenshot({
+      path: join(process.env.TOOLKIT_SCREENSHOTS, "catalog.png"),
+      fullPage: true,
+    });
+  await page.selectOption("#via", "Matter");
+  assert.deepEqual(await models.locator("h2").allTextContents(), [
+    "SNZT-03P",
+    "SNZT-04P",
+  ]);
+  await page.fill("#find", "01m");
+  assert.equal(await models.count(), 0);
+  await page.click("#reset");
+  await page.fill("#find", "01m");
+  await page.click("#language");
+  assert.deepEqual(await models.locator("h2").allTextContents(), ["SNZB-01M"]);
+  assert.match(await models.textContent(), /四键/);
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.click("#reset");
+  await page.locator("summary").first().click();
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    320,
+  );
+  assert.equal(await models.count(), 11);
+  assert.deepEqual(errors, []);
+});

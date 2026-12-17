@@ -1,4 +1,5 @@
-import { chinese, transport } from "./identity.js";
+import { localize } from "./locale.js";
+import { transport } from "./identity.js";
 // HA replaces the registry when entity membership changes. Share the index across
 // auto and manual cards, but never combine entities from different platforms.
 const indexes = new WeakMap();
@@ -77,7 +78,7 @@ function renderReadings(card, device) {
   const required = card.constructor.layout.readings || [];
   const block = card.$(".metrics");
   block.hidden = !device;
-  const zh = chinese(h);
+  const t = (zh, en) => localize(h, zh, en);
   const signals = {};
   const disabled = new Set();
   for (const entry of [...entries, ...deviceEntries(h, device, true)]) {
@@ -112,7 +113,7 @@ function renderReadings(card, device) {
     e?.state === "on" ? on : e?.state === "off" ? off : "—";
   const lux = usable(light?.state) || !("ambient" in signals);
   const ambientText = () =>
-    ({ dark: zh ? "暗" : "Dark", light: zh ? "亮" : "Bright" })[
+    ({ dark: t("暗", "Dark"), light: t("亮", "Bright") })[
       String(ambient.state).toLowerCase()
     ] ||
     h.formatEntityState?.(ambient) ||
@@ -120,13 +121,13 @@ function renderReadings(card, device) {
   const values = {
     firmware: firmware(h, device, entries),
     battery: number(battery, "%"),
-    power: binary(power, zh ? "外部电源" : "External", zh ? "电池" : "Battery"),
+    power: binary(power, t("外部电源", "External"), t("电池", "Battery")),
     light: lux
       ? number(light, "lx", " ")
       : usable(ambient?.state)
         ? ambientText()
         : "—",
-    tamper: binary(tamper, zh ? "已触发" : "Triggered", zh ? "正常" : "Normal"),
+    tamper: binary(tamper, t("已触发", "Triggered"), t("正常", "Normal")),
   };
   let count = 0;
   for (const row of block.children) {
@@ -138,23 +139,15 @@ function renderReadings(card, device) {
       key in signals
     );
     if (!row.hidden) count++;
-    const label = names[key][zh ? 0 : 1];
+    const label = localize(h, ...names[key]);
     const missing =
       signals[key]?.state === "unavailable"
-        ? zh
-          ? "不可用"
-          : "Unavailable"
+        ? t("不可用", "Unavailable")
         : !(key in signals) && disabled.has(key)
-          ? zh
-            ? "未启用"
-            : "Disabled"
+          ? t("未启用", "Disabled")
           : !(key in signals) && key !== "firmware"
-            ? zh
-              ? "无对应实体"
-              : "No entity"
-            : zh
-              ? "未知"
-              : "Unknown";
+            ? t("无对应实体", "No entity")
+            : t("未知", "Unknown");
     const value =
       values[id] === "—" && id !== "firmware" ? missing : values[id];
     row.title = label + " · " + (value === "—" ? missing : value);

@@ -1,3 +1,4 @@
+import { inventory } from "./inventory.js";
 import { MembershipElement, products } from "./shared.js";
 import { chinese, transport, model } from "./identity.js";
 import "./sensor-cards.js";
@@ -56,7 +57,10 @@ class DeviceList extends MembershipElement {
     this.connectFeed();
     if (prev?.devices !== hass.devices || prev?.language !== hass.language)
       this.render();
-    else for (const card of this.cards.values()) card.hass = hass;
+    else {
+      for (const card of this.cards.values()) card.hass = hass;
+      this.inventory?.();
+    }
   }
   render() {
     const h = this._hass;
@@ -97,10 +101,14 @@ class DeviceList extends MembershipElement {
       if (!card.parentNode) this.grid.append(card);
       if (this.isConnected) this.observer?.observe(card);
     }
-    this.grid.style.setProperty(
+    this.style.setProperty(
       "--limit",
       Math.max(490, this.cards.size * (480 + gap) - gap) + "px",
     );
+    if (this.hasAttribute("panel")) {
+      this.inventory ??= inventory(this);
+      this.inventory();
+    }
     const empty = this.shadowRoot.querySelector("p");
     empty.hidden = !!this.cards.size;
     empty.textContent = this.suspended

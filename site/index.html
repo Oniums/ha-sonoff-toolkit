@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Toolkit for SONOFF · Compatibility</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f7fa;
+        --sheet: white;
+        --ink: #142d40;
+        --dim: #53697c;
+        --line: #dbe5eb;
+        --blue: #006d88;
+        --tint: #e1f4f6;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111b23;
+          --sheet: #192831;
+          --ink: #e8f3fa;
+          --dim: #abc0d0;
+          --line: #344451;
+          --blue: #7ddae9;
+          --tint: #173d47;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--bg);
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      main,
+      header {
+        width: min(1050px, 92%);
+        margin: auto;
+      }
+      header,
+      nav,
+      .suite,
+      .filters,
+      article,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      header {
+        padding: 23px 0;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+      }
+      header strong {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 18px;
+      }
+      img {
+        width: 42px;
+        height: 42px;
+      }
+      h1 {
+        margin: 30px 0 4px;
+        line-height: 1.2;
+        letter-spacing: -0.04em;
+        font-size: clamp(29px, 5vw, 48px);
+      }
+      h2 {
+        font-size: 18px;
+        line-height: 1.3;
+        margin: 0;
+      }
+      p {
+        margin: 6px 0 12px;
+        color: var(--dim);
+      }
+      a {
+        color: var(--blue);
+        font-weight: 600;
+        text-underline-offset: 4px;
+      }
+      input,
+      select,
+      button,
+      .cta {
+        background: var(--sheet);
+        color: var(--ink);
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        font: inherit;
+        min-width: 0;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      input {
+        flex: 1 0 55%;
+        width: 100%;
+      }
+      .filters {
+        margin-top: 30px;
+        gap: 8px;
+      }
+      .filters select {
+        flex: 1;
+      }
+      .cta {
+        background: var(--blue);
+        color: var(--sheet);
+        text-decoration: none;
+      }
+      .suite {
+        margin-top: 20px;
+        gap: 12px 20px;
+      }
+      .eyebrow {
+        font-size: 14px;
+        color: var(--blue);
+        font-weight: 650;
+      }
+      section {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--sheet);
+      }
+      article {
+        padding: 17px 20px;
+        display: grid;
+        grid-template-columns: 1fr 1fr 2.3fr 1.25fr;
+        gap: 10px;
+      }
+      article + article {
+        border-top: 1px solid var(--line);
+      }
+      article span {
+        font-size: 14px;
+      }
+      article small {
+        color: var(--dim);
+      }
+      article .via {
+        font-size: 13px;
+        color: var(--blue);
+        background: var(--tint);
+        border-radius: 7px;
+        padding: 3px 9px;
+        width: fit-content;
+        font-weight: 600;
+      }
+      details {
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      summary {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      footer {
+        padding: 24px 0 46px;
+        color: var(--dim);
+        font-size: 14px;
+        justify-content: space-between;
+      }
+      @media (max-width: 760px) {
+        article {
+          grid-template-columns: 1fr auto;
+        }
+        article span:not(.via),
+        article small {
+          grid-column: 1/-1;
+        }
+        article h2 {
+          font-size: 16px;
+        }
+        .filters input {
+          flex-basis: 100%;
+        }
+        header {
+          gap: 10px;
+        }
+        button,
+        select,
+        input {
+          font-size: 14px;
+        }
+        .filters select {
+          min-width: 100px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong
+        ><img alt="" src="data:image/png;base64,@@ICON@@" />Toolkit for
+        SONOFF</strong
+      >
+      <nav>
+        <a href="https://github.com/Oniums/ha-sonoff-toolkit">GitHub</a
+        ><button id="language"></button>
+      </nav>
+    </header>
+    <main>
+      <h1></h1>
+      <p id="intro"></p>
+      <div class="suite">
+        <a
+          class="cta"
+          href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&amp;repository=ha-sonoff-toolkit&amp;category=integration"
+        ></a
+        ><a id="guide"></a
+        ><a
+          id="support"
+          href="https://github.com/Oniums/ha-sonoff-toolkit/issues"
+        ></a>
+      </div>
+      <div class="filters">
+        <input id="find" type="search" /><select id="via"></select
+        ><button id="reset"></button>
+      </div>
+      <p id="total" class="eyebrow" role="status"></p>
+      <section id="models"></section>
+      <p id="evidence"></p>
+      <div id="help"></div>
+      <footer>
+        <span id="independent"></span><span>Apache 2.0 · @@VERSION@@</span>
+      </footer>
+    </main>
+    <script>
+      const models = "@@CATALOG@@";
+      let zh = navigator.language.startsWith("zh");
+      const get = (s) => document.querySelector(s),
+        set = (s, value) => (get(s).textContent = value),
+        t = (a, b) => (zh ? a : b);
+      const input = get("#find"),
+        via = get("#via");
+      function render() {
+        const keyword = input.value.trim().toLowerCase();
+        const rows = models.filter(
+          (x) =>
+            Object.values(x).join(" ").toLowerCase().includes(keyword) &&
+            x.via.includes(via.value),
+        );
+        set(
+          "#total",
+          rows.length + " / " + models.length + t(" 款设备", " models"),
+        );
+        const root = get("#models");
+        root.replaceChildren();
+        for (const x of rows) {
+          const row = document.createElement("article");
+          for (const [tag, value, cls] of [
+            ["h2", x.model],
+            ["span", x.via, "via"],
+            ["span", t(x.zh, x.en)],
+            ["small", t("本版待实测", "Hardware retest pending")],
+          ]) {
+            const node = document.createElement(tag);
+            node.textContent = value;
+            node.className = cls || "";
+            row.append(node);
+          }
+          root.append(row);
+        }
+        if (!rows.length)
+          set(
+            "#models",
+            t(
+              "没有匹配的型号，请重置筛选。",
+              "No matching device. Reset the filters to start again.",
+            ),
+          );
+      }
+      function labels() {
+        document.documentElement.lang = zh ? "zh-Hans" : "en";
+        set("#language", t("English", "中文"));
+        set("h1", t("查询设备兼容性", "Find your device"));
+        set(
+          "#intro",
+          t(
+            "在 Home Assistant 里使用 SONOFF 按键、传感器和报警器。需要 HA @@MINIMUM@@ 或更新版本并配置 ZHA。",
+            "Use SONOFF remotes, sensors and sirens in Home Assistant. Requires HA @@MINIMUM@@ or later with ZHA configured.",
+          ),
+        );
+        set(".cta", t("打开 Marketplace", "Open Marketplace"));
+        set("#guide", t("使用指南", "Setup guide"));
+        get("#guide").href =
+          "https://github.com/Oniums/ha-sonoff-toolkit" +
+          t("/blob/main/docs/guide.md", "#english-quick-start");
+        set("#support", t("反馈问题", "Report a problem"));
+        set("#reset", t("重置", "Reset"));
+        input.placeholder = t(
+          "输入型号或功能，例如 01M、空间学习",
+          "Search by model or feature, e.g. 01M or motion",
+        );
+        input.setAttribute("aria-label", input.placeholder);
+        via.setAttribute("aria-label", t("接入方式", "Transport"));
+        const old = via.value;
+        via.replaceChildren(
+          new Option(t("全部接入方式", "All transports"), ""),
+          new Option("ZHA", "ZHA"),
+          new Option("Matter", "Matter"),
+        );
+        via.value = old;
+        set(
+          "#evidence",
+          t(
+            "表格来自项目支持清单。自动化测试使用模拟设备，本版尚未完成硬件复测。可用功能取决于固件和已启用的实体。",
+            "These are the models covered by the project. Automated tests use simulated devices. Hardware validation is pending for this build. Controls depend on firmware and enabled entities.",
+          ),
+        );
+        set(
+          "#independent",
+          t(
+            "由 Oniums 独立维护，非 SONOFF 官方集成。",
+            "Maintained independently by Oniums. Not affiliated with SONOFF.",
+          ),
+        );
+        const help = get("#help");
+        help.replaceChildren();
+        for (const [q, a] of [
+          [
+            t("如何开始？", "How do I start?"),
+            t(
+              "在 Marketplace 安装，按提示重启，然后添加集成。刷新浏览器，从侧栏打开 Toolkit for SONOFF。页面所示为开发版本，安装页提供已发布版本。",
+              "Install from Marketplace, restart if prompted, add the integration and refresh the sidebar. The build described here can be newer than the published release.",
+            ),
+          ],
+          [
+            t("如何设置按键？", "How do I set up a remote?"),
+            t(
+              "管理员打开设备卡的按键配置，为手势选择目标和动作。01M 最多 16 项，01P 以 ZHA 提供的手势为准。预览并保存。",
+              "As an admin open Buttons, assign targets and actions, then review and save. Up to 16 slots on 01M. Available gestures on 01P depend on ZHA.",
+            ),
+          ],
+          [
+            t("设备没出现怎么办？", "Missing a device?"),
+            t(
+              "检查完整型号、接入方式和实体是否启用。SNZT 通过 Matter 接入时需要 HA 返回可识别的型号。",
+              "Check the model, connection and enabled entities. Matter support needs a recognizable SNZT model reported by HA.",
+            ),
+          ],
+        ]) {
+          const d = document.createElement("details"),
+            title = document.createElement("summary"),
+            p = document.createElement("p");
+          title.textContent = q;
+          p.textContent = a;
+          d.append(title, p);
+          help.append(d);
+        }
+        render();
+      }
+      get("#language").onclick = () => {
+        zh = !zh;
+        labels();
+      };
+      get("#reset").onclick = () => {
+        input.value = via.value = "";
+        render();
+      };
+      input.oninput = via.onchange = render;
+      labels();
+    </script>
+  </body>
+</html>

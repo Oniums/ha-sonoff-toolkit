@@ -484,3 +484,352 @@ test("Matter removal stays in HA and end devices cannot open a pairing window", 
     { type: "config/device_registry/remove", device_id: "node4" },
   ]);
 });
+
+test("network health distinguishes zero LQI, scoped outage history and observed route changes", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const prev = h.callWS;
+    const ref = {
+      device_id: "node0",
+      platform: "zha",
+      translation_key: "lqi",
+      entity_id: "sensor.lqi",
+    };
+    refresh({
+      entities: { ...h.entities, "sensor.lqi": ref },
+      callWS: async (q) => {
+        if (q.type === "history/history_during_period") {
+          window.query = q;
+          return {
+            "sensor.lqi": [
+              { s: "0", lu: 12300 },
+              { s: "100", lu: 12500 },
+            ],
+            "binary_sensor.motion0": [
+              { s: "on", lu: 12200 },
+              { s: "unavailable", lu: 12300 },
+              { s: "unavailable", lu: 12400 },
+            ],
+          };
+        }
+        const rows = await prev(q);
+        if (q.type === "zha/devices" && window.rerouted)
+          rows[0].routes[0].next_hop = 123;
+        return rows;
+      },
+    });
+  });
+  const d = await open(p);
+  await d.locator("#tab-health").click();
+  await d.locator(".trend svg").waitFor();
+  assert.match(await d.innerText(), /LQI · 0 → 100/);
+  assert.match(await d.innerText(), /转为不可用 1 次/);
+  assert.deepEqual(await p.evaluate(() => query.entity_ids), [
+    "sensor.lqi",
+    "binary_sensor.motion0",
+  ]);
+  await p.evaluate(() => (window.rerouted = true));
+  await d.locator("#reload").click();
+  await d.locator("summary").filter({ hasText: "路由变化 · 1" }).click();
+  assert.match(await d.innerText(), /0x007B/);
+  if (process.env.TOOLKIT_SCREENSHOTS)
+    await d.screenshot({
+      path: process.env.TOOLKIT_SCREENSHOTS + "/health.png",
+    });
+  await d.locator("#clear-routes").click();
+  await d.locator("summary").filter({ hasText: "路由变化 · 0" }).waitFor();
+  assert.deepEqual(await writes(p), []);
+});
+
+async function backupDemo(t) {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const prev = h.callWS,
+      entities = { ...h.entities },
+      states = { ...h.states };
+    for (let i = 0; i < 2; i++) {
+      for (const [name, key, value] of [
+        ["number.delay", "pir_o_to_u_delay", i ? "40" : "15"],
+        ["switch.zone", "zone_2_enable", i ? "off" : "on"],
+      ]) {
+        const id = name + i;
+        entities[id] = {
+          device_id: "node" + i,
+          entity_id: id,
+          platform: "zha",
+          translation_key: key,
+        };
+        states[id] = {
+          entity_id: id,
+          state: value,
+          attributes: { friendly_name: key, min: 15, max: 50, step: 1 },
+        };
+      }
+    }
+    states["automation.rule"] = {
+      attributes: { id: "my-rule", friendly_name: "Rule" },
+    };
+    refresh({
+      states,
+      entities,
+      callWS: async (q) =>
+        q.type === "search/related"
+          ? { automation: q.item_id === "node1" ? ["automation.rule"] : [] }
+          : prev(q),
+    });
+  });
+  const d = await open(p);
+  await d.locator("#tab-backup").click();
+  return { p, d };
+}
+test("backup export, same-model diff, source rule review and confirmed scoped restore", async (t) => {
+  const { p, d } = await backupDemo(t);
+  const download = p.waitForEvent("download");
+  await d.locator("#export-settings").click();
+  const file = await download;
+  const config = JSON.parse(
+    require("node:fs").readFileSync(await file.path(), "utf8"),
+  );
+  assert.deepEqual(config, {
+    format: "sonoff-toolkit.settings/1",
+    transport: "zha",
+    model: "SNZB-06P24",
+    settings: { pir_o_to_u_delay: "15", zone_2_enable: "on" },
+  });
+  await d.locator("#settings-source").selectOption("node1");
+  await d.locator("a[href$='my-rule']").waitFor();
+  if (process.env.TOOLKIT_SCREENSHOTS)
+    await d.screenshot({
+      path: process.env.TOOLKIT_SCREENSHOTS + "/restore.png",
+    });
+  await d.locator("#restore-settings").click();
+  assert.deepEqual(await writes(p), []);
+  await d.locator("#confirm-action").click();
+  await d.locator("#notice").filter({ hasText: "已提交 2" }).waitFor();
+  assert.deepEqual(await writes(p), [
+    ["number", "set_value", { entity_id: "number.delay0", value: 40 }],
+    ["switch", "turn_off", { entity_id: "switch.zone0" }],
+  ]);
+});
+test("local restore rejects foreign model, actions, invalid limits, changed target and partial failures", async (t) => {
+  const { p, d } = await backupDemo(t);
+  const load = (data) =>
+    d.locator("#settings-file").setInputFiles({
+      name: "local.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          model: "SNZB-06P24",
+          transport: "zha",
+          format: "sonoff-toolkit.settings/1",
+          ...data,
+        }),
+      ),
+    });
+  for (const data of [
+    { model: "SNZB-09P", settings: { alarm_active: "on" } },
+    { settings: { pir_o_to_u_delay: "51" } },
+    { settings: { spatial_learning: "on" } },
+    { settings: { zone_2_enable: "off", alarm_active: "on" } },
+  ]) {
+    await load(data);
+    await d.locator("#notice[role=alert]").waitFor();
+    assert.equal(await d.locator("#restore-settings").count(), 0);
+  }
+  await load({ settings: { pir_o_to_u_delay: "25" } });
+  await d.locator("#restore-settings").click();
+  await p.evaluate(() =>
+    refresh({
+      states: {
+        ...h.states,
+        "number.delay0": { ...h.states["number.delay0"], state: "20" },
+      },
+    }),
+  );
+  await d.locator("#confirm-action").click();
+  await d.locator("#notice[role=alert]").waitFor();
+  assert.deepEqual(await writes(p), []);
+  await p.evaluate(() =>
+    refresh({
+      callService: async (...args) => {
+        if (args[0] === "switch") throw Error("offline");
+        writes.push(args);
+      },
+    }),
+  );
+  await load({ settings: { pir_o_to_u_delay: "25", zone_2_enable: "off" } });
+  await d.locator("#restore-settings").click();
+  await d.locator("#confirm-action").click();
+  await d.locator("#notice").filter({ hasText: "已提交 1 项" }).waitFor();
+  assert.equal((await writes(p)).length, 1);
+  assert.ok(await d.locator("#restore-settings").isDisabled());
+});
+
+test("OTA center reports real entity capabilities, progress and history without writes", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const old = h.callWS;
+    const id = "update.sensor",
+      entity = {
+        entity_id: id,
+        translation_key: "firmware",
+        platform: "zha",
+        device_id: "node0",
+      };
+    refresh({
+      entities: { ...h.entities, [id]: entity },
+      states: {
+        ...h.states,
+        [id]: {
+          entity_id: id,
+          state: "on",
+          attributes: {
+            device_class: "firmware",
+            installed_version: "1.0",
+            latest_version: "1.2",
+            supported_features: 17,
+          },
+        },
+      },
+      callWS: async (q) => {
+        if (q.type === "history/history_during_period")
+          return {
+            [id]: ["0.9", "1.0", "1.0"].map((v, i) => ({
+              s: "off",
+              lu: 10000 + i,
+              a: { installed_version: v },
+            })),
+          };
+        if (q.type === "update/release_notes")
+          return {
+            release_notes: "<strong>plain text</strong>",
+            messages: [{ severity: "warning", message: "Check battery power" }],
+          };
+        return old(q);
+      },
+    });
+  });
+  const center = p.locator("#firmware-center");
+  await p.locator("#search").fill("SNZB-09P");
+  await center.locator("summary").click();
+  assert.match(await center.innerText(), /1 台有更新/);
+  await center
+    .locator(".firmware-device")
+    .filter({ hasText: "有可用更新" })
+    .click();
+  const d = p.locator("dialog[open]");
+  await d.locator("#read-notes-sensor").click();
+  assert.match(await d.innerText(), /0.9 → 1.0/);
+  assert.match(await d.innerText(), /<strong>plain text/);
+  assert.match(await d.innerText(), /Check battery power/);
+  await p.evaluate(() => {
+    const s = h.states["update.sensor"];
+    refresh({
+      states: {
+        ...h.states,
+        "update.sensor": {
+          ...s,
+          attributes: {
+            ...s.attributes,
+            in_progress: true,
+            update_percentage: 0,
+          },
+        },
+      },
+    });
+  });
+  assert.equal(await d.locator("progress").getAttribute("value"), "0");
+  if (process.env.TOOLKIT_SCREENSHOTS)
+    await d.screenshot({
+      path: process.env.TOOLKIT_SCREENSHOTS + "/firmware.png",
+    });
+  await p.evaluate(() => refresh({ user: { id: "reader", is_admin: false } }));
+  assert.equal(await p.locator("dialog[open]").count(), 0);
+  assert.equal(await center.locator("button").count(), 0);
+  assert.deepEqual(await writes(p), []);
+});
+
+test("siren restoration accepts an idle device only, never starts an alarm", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const id = "number.duration";
+    refresh({
+      entities: {
+        ...h.entities,
+        [id]: {
+          entity_id: id,
+          device_id: "node2",
+          platform: "zha",
+          translation_key: "alarm_duration",
+        },
+      },
+      states: {
+        ...h.states,
+        [id]: {
+          entity_id: id,
+          state: "4",
+          attributes: { min: 1, max: 900, step: 1 },
+        },
+      },
+    });
+  });
+  const c = p.locator("sonoff-toolkit-snzb09p-card");
+  await c.locator("#manage").click();
+  await c.locator("#tab-backup").click();
+  const data = {
+    format: "sonoff-toolkit.settings/1",
+    model: "SNZB-09P",
+    transport: "zha",
+    settings: { alarm_duration: "12" },
+  };
+  await c.locator("#settings-file").setInputFiles({
+    name: "settings.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+  for (const state of ["on", "unavailable", "off"]) {
+    await c.locator("#restore-settings").click();
+    await p.evaluate(
+      (state) =>
+        refresh({
+          states: {
+            ...h.states,
+            "switch.siren": { ...h.states["switch.siren"], state },
+          },
+        }),
+      state,
+    );
+    await c.locator("#confirm-action").click();
+    if (state !== "off") {
+      await c.locator("#notice[role=alert]").waitFor();
+      assert.deepEqual(await writes(p), []);
+    }
+  }
+  await c.locator("#notice").filter({ hasText: "已提交 1 项" }).waitFor();
+  assert.deepEqual(await writes(p), [
+    ["number", "set_value", { entity_id: "number.duration", value: 12 }],
+  ]);
+});
+
+test("only reviewed differences are restored and toggling cannot repeat a finished submission", async (t) => {
+  const { p, d } = await backupDemo(t);
+  await d.locator("#settings-source").selectOption("node1");
+  const delay = d.locator("input[value=pir_o_to_u_delay]"),
+    zone = d.locator("input[value=zone_2_enable]");
+  await delay.uncheck();
+  await zone.uncheck();
+  assert.ok(await d.locator("#restore-settings").isDisabled());
+  await zone.check();
+  await d.locator("#restore-settings").click();
+  assert.doesNotMatch(
+    await d.locator(".confirm-text").innerText(),
+    /pir_o_to_u_delay/,
+  );
+  await d.locator("#confirm-action").click();
+  await d.locator("#notice").filter({ hasText: "已提交 1 项" }).waitFor();
+  assert.deepEqual(await writes(p), [
+    ["switch", "turn_off", { entity_id: "switch.zone0" }],
+  ]);
+  assert.ok(await delay.isDisabled());
+  assert.ok(await d.locator("#restore-settings").isDisabled());
+});

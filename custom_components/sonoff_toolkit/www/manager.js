@@ -1,11 +1,8 @@
-import {
-  chinese,
-  identity,
-  uniqueId,
-  ieee,
-  transport,
-  model,
-} from "./identity.js";
+import { localize } from "./locale.js";
+import { firmwarePage } from "./firmware.js";
+import { backup } from "./backup.js";
+import { health } from "./health.js";
+import { identity, uniqueId, ieee, transport, model } from "./identity.js";
 import { el, button, field, title, muted, css } from "./management-ui.js";
 import { overview, activity, network } from "./device-info.js";
 import { clusters } from "./cluster-tools.js";
@@ -31,7 +28,7 @@ class Manager extends HTMLElement {
     this.session = h.connection;
     this.admin = h.user.id;
     this.tag = uniqueId(h, d);
-    this.t = (a, b) => (chinese(h) ? a : b);
+    this.t = (a, b) => localize(h, a, b);
     const { t } = this;
     const caption = t("设备管理", "Manage device");
     const close = button("×", () => this.close(), "", "close");
@@ -57,8 +54,11 @@ class Manager extends HTMLElement {
     if (this.ieee)
       Object.assign(this.tabs, {
         network: [t("网络", "Network"), network],
+        health: [t("健康", "Health"), health],
         clusters: [t("集群", "Clusters"), clusters],
       });
+    this.tabs.firmware = [t("固件", "Firmware"), firmwarePage];
+    this.tabs.backup = [t("备份", "Backup"), backup];
     this.tabs.maintenance = [t("维护", "Maintain"), maintenance];
     for (const [key, [label]] of Object.entries(this.tabs)) {
       this.nav.append(button(label, () => this.page(key), "", "tab-" + key));
@@ -105,6 +105,7 @@ class Manager extends HTMLElement {
       this.close();
       return;
     }
+    this.run?.refresh?.();
   }
   disconnectedCallback() {
     this.run = null;
