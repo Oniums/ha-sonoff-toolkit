@@ -146,9 +146,14 @@ const product = "SNZB-09P";
       this.pending = new Set();
       this.$("#alarm").onclick = () => {
         const state = this.states.alarm_active;
-        if (!binary(state)) return;
+        if (
+          !binary(state) ||
+          !this.canControl(state) ||
+          this.pending.has("alarm_active")
+        )
+          return;
         if (state.state === "off" && !this.confirming) {
-          this.confirming = true;
+          this.confirming = state.entity_id;
           this.render();
           this.$("#cancel").focus();
           return;
@@ -218,7 +223,12 @@ const product = "SNZB-09P";
       )
         return;
       const entity = this.states[key];
-      if (!available(entity) || this.pending.has(key)) return;
+      if (
+        !available(entity) ||
+        !this.canControl(entity) ||
+        this.pending.has(key)
+      )
+        return;
       const pending = this.pending;
       pending.add(key);
       this.error = "";
@@ -245,7 +255,8 @@ const product = "SNZB-09P";
       const alarm = this.online ? s.alarm_active : null;
       const locked = this.preview || !this.online;
       const on = alarm?.state === "on";
-      if (on || !binary(alarm)) this.confirming = false;
+      if (on || !binary(alarm) || this.confirming !== alarm.entity_id)
+        this.confirming = false;
       this.$(".body").className =
         `body ${binary(alarm) ? (on ? "active" : "idle") : ""}`;
       this.$(".status").dataset.state = !binary(alarm)

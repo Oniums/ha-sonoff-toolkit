@@ -20,8 +20,13 @@ def register_entries(registry=DEVICE_REGISTRY):
     owned = tuple(
         entry for entry in ENTRIES if existing.isdisjoint(entry.device_match.applies_to)
     )
-    for entry in owned:
-        registry.register(entry)
+    try:
+        for entry in owned:
+            registry.register(entry)
+    except Exception:
+        # HA cannot register our unload callback until this function returns.
+        unregister_entries(owned, registry)
+        raise
     return owned
 
 

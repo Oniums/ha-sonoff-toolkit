@@ -2,21 +2,21 @@ import { chinese, transport } from "./identity.js";
 // HA replaces the registry when entity membership changes. Share the index across
 // auto and manual cards, but never combine entities from different platforms.
 const indexes = new WeakMap();
-function deviceEntries(h, d) {
+function deviceEntries(h, d, disabled = false) {
   const registry = h.entities,
     platform = transport(d);
   if (!registry || !platform) return [];
   if (!indexes.has(registry)) {
     const byDevice = new Map();
     for (const ref of Object.values(registry)) {
-      if (!ref.device_id || ref.disabled_by) continue;
-      const key = `${ref.platform}:${ref.device_id}`;
+      if (!ref.device_id) continue;
+      const key = `${ref.platform}:${ref.device_id}:${!!ref.disabled_by}`;
       if (!byDevice.has(key)) byDevice.set(key, []);
       byDevice.get(key).push(ref);
     }
     indexes.set(registry, byDevice);
   }
-  return indexes.get(registry).get(`${platform}:${d.id}`) || [];
+  return indexes.get(registry).get(`${platform}:${d.id}:${disabled}`) || [];
 }
 
 const usable = (v) =>
@@ -79,7 +79,8 @@ function renderReadings(card, device) {
   block.hidden = !device;
   const zh = chinese(h);
   const signals = {};
-  for (const entry of entries) {
+  const disabled = new Set();
+  for (const entry of [...entries, ...deviceEntries(h, device, true)]) {
     const entity = h.states[entry.entity_id];
     const dc =
       entity?.attributes.device_class ||
@@ -97,7 +98,10 @@ function renderReadings(card, device) {
       if (key === "external_power") id = "power";
       else if (key === "tamper" || dc === "tamper") id = "tamper";
     }
-    if (id && !usable(signals[id]?.state)) signals[id] = entity || null;
+    if (domain === "update" && (dc === "firmware" || key === "firmware"))
+      id = "firmware";
+    if (id && entry.disabled_by) disabled.add(id);
+    else if (id && !usable(signals[id]?.state)) signals[id] = entity || null;
   }
   const { battery, power, tamper, light, ambient } = signals;
   const number = (e, unit, glue = "") =>
@@ -135,7 +139,26 @@ function renderReadings(card, device) {
     );
     if (!row.hidden) count++;
     const label = names[key][zh ? 0 : 1];
-    const value = values[id];
+    const missing =
+      signals[key]?.state === "unavailable"
+        ? zh
+          ? "不可用"
+          : "Unavailable"
+        : !(key in signals) && disabled.has(key)
+          ? zh
+            ? "未启用"
+            : "Disabled"
+          : !(key in signals) && key !== "firmware"
+            ? zh
+              ? "无对应实体"
+              : "No entity"
+            : zh
+              ? "未知"
+              : "Unknown";
+    const value =
+      values[id] === "—" && id !== "firmware" ? missing : values[id];
+    row.title = label + " · " + (value === "—" ? missing : value);
+    row.lastElementChild.setAttribute("aria-label", row.title);
     if (row.children[1].textContent !== label)
       row.children[1].textContent = label;
     if (row.lastElementChild.textContent !== value)

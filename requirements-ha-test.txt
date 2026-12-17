@@ -1,0 +1,8 @@
+-r requirements-test.txt
+homeassistant==2026.12.2
+aiousbwatcher==1.1.2
+serialx==1.15.1
+aiohasupervisor==0.11.0
+universal-silabs-flasher==1.3.0
+ha-silabs-firmware-client==0.4.0
+pygbl==1.2.0

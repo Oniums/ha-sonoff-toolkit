@@ -1,4 +1,11 @@
-import { model, transport, uniqueId } from "./identity.js";
+import {
+  model,
+  transport,
+  uniqueId,
+  selectable,
+  unchanged,
+} from "./identity.js";
+import { showButtons, buttonInputs } from "./buttons.js";
 const recipes = {
   light: [
     "感应照明",
@@ -25,17 +32,11 @@ const recipes = {
     "Notify in Home Assistant when the battery falls below the threshold.",
   ],
   press: [
-    "按键场景",
+    "按键配置",
     "Button actions",
-    "选择实际按键和动作。每种手势可以单独保存一条规则。",
-    "Choose a button and gesture. Save a separate rule for each gesture.",
+    "逐项选择目标和动作，切换按键不会丢失已填内容。确认后保存为一条自动化。",
+    "Assign each gesture. Switching buttons keeps your choices. Save them together in one automation.",
   ],
-};
-const descriptions = {
-  remote_button_short_press: ["单击", "Single press"],
-  remote_button_double_press: ["双击", "Double press"],
-  remote_button_triple_press: ["三击", "Triple press"],
-  remote_button_long_press: ["长按", "Long press"],
 };
 const contact = ["opening", "door", "window", "garage_door"];
 const motion = ["motion", "occupancy"];
@@ -91,12 +92,7 @@ async function showScenes(host, { freshId, label }) {
     h.entities[e.entity_id].platform === transport(d);
   const entityList = Object.values(h.states).filter((e) => {
     if (!e?.entity_id) return false;
-    const ref = h.entities[e.entity_id];
-    return (
-      !ref?.disabled_by &&
-      !left.has(ref?.device_id) &&
-      !h.devices[ref?.device_id]?.disabled_by
-    );
+    return selectable(h, e.entity_id, left);
   });
   const battery = entityList.filter(
     (e) =>
@@ -127,6 +123,7 @@ async function showScenes(host, { freshId, label }) {
     document.createElement("select"),
   );
   for (const key of menu) select.add(new Option(lang(...recipes[key]), key));
+  if (isButton(d) && menu.length === 1) host.$("#recipe").hidden = true;
   const form = host.$("#params"),
     info = host.$("#feedback");
   const render = async () => {
@@ -136,7 +133,13 @@ async function showScenes(host, { freshId, label }) {
     host.$("#review").replaceChildren();
     info.textContent = "";
     info.removeAttribute("role");
-    host.$("#description").textContent = lang(...recipes[key].slice(2));
+    host.$("#description").textContent =
+      key === "press" && product === "SNZB-01P"
+        ? lang(
+            "为每种手势选择目标和动作。确认后保存为一条自动化。",
+            "Choose a target and action for each gesture, then save them as one automation.",
+          )
+        : lang(...recipes[key].slice(2));
     const fields = {},
       used = new Set();
     const choose = (
@@ -194,71 +197,28 @@ async function showScenes(host, { freshId, label }) {
       });
       return el;
     };
-    let gestures = [];
+    let pad;
     if (key === "press") {
       info.textContent = lang("正在读取按键动作…", "Loading button triggers…");
-      try {
-        const entries = await h.callWS({
-          type: "device_automation/trigger/list",
-          device_id: d.id,
-        });
-        if (!host.valid(run)) return;
-        gestures = (entries || []).filter(
-          (x) =>
-            x.device_id === d.id &&
-            x.domain === "zha" &&
-            Object.hasOwn(descriptions, x.type) &&
-            (product === "SNZB-01P"
-              ? x.subtype === "button"
-              : /^button_[1-4]$/.test(x.subtype)),
-        );
-        info.textContent = "";
-      } catch (err) {
-        if (host.run === run) host.error(err);
-        return;
-      }
-      choose(
-        "gesture",
-        lang("按键与手势", "Button and gesture"),
-        gestures.map((g, i) => [
-          String(i),
-          [
-            g.subtype === "button"
-              ? ""
-              : `${lang("按键", "Button")} ${g.subtype.at(-1)}`,
-            lang(...descriptions[g.type]),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ]),
-      );
-      const target = entity(
-        "target",
-        lang("执行实体", "Control"),
-        entityList.filter(
+      const targets = entityList
+        .filter(
           (e) =>
             /^(light|switch|fan|scene|script)\./.test(e.entity_id) &&
             !h.entities[e.entity_id]?.entity_category &&
-            !own(e) &&
+            h.entities[e.entity_id]?.device_id !== d.id &&
             !/^zone_\d+_enable$|^alarm_/.test(
               h.entities[e.entity_id]?.translation_key,
             ),
-        ),
-        { chooseOnly: true },
-      );
-      const action = choose("action", lang("执行动作", "Action"), []);
-      target.onchange = () => {
-        const start = /^(script|scene)\./.test(target.value);
-        action.replaceChildren(new Option(lang("打开", "Turn on"), "turn_on"));
-        if (!start)
-          action.prepend(
-            new Option(lang("切换", "Toggle"), "toggle"),
-            new Option(lang("关闭", "Turn off"), "turn_off"),
-          );
-        action.disabled = !target.value;
-        action.selectedIndex = 0;
-      };
-      target.onchange();
+        )
+        .map((e) => [e.entity_id, label(h, e)]);
+      try {
+        pad = await showButtons(host, run, form, product, targets, lang);
+        if (!pad || !host.valid(run)) return;
+        info.textContent = "";
+      } catch (err) {
+        if (host.valid(run)) host.error(err);
+        return;
+      }
     } else if (key === "battery") {
       entity("battery", lang("电量", "Battery"), battery);
       number("threshold", lang("低于此电量（%）", "Below (%)"), 20, 100);
@@ -311,6 +271,8 @@ async function showScenes(host, { freshId, label }) {
           return (
             e.entity_id.startsWith("switch.") &&
             ref?.translation_key === "alarm_active" &&
+            ref.platform === "zha" &&
+            transport(h.devices[ref.device_id]) === "zha" &&
             model(h.devices[ref.device_id]) === "SNZB-09P" &&
             (!isAlarm || own(e))
           );
@@ -337,28 +299,17 @@ async function showScenes(host, { freshId, label }) {
     const baseName = `${uniqueId(h, d)} ${lang(...recipes[key])}`;
     alias.value = baseName;
     alias.maxLength = 160;
-    if (key === "press") {
-      let edited = false;
-      alias.oninput = () => {
-        edited = true;
-      };
-      const updateName = () => {
-        if (!edited)
-          alias.value = fields.gesture.value
-            ? `${baseName} · ${fields.gesture.selectedOptions[0].text}`
-            : baseName;
-      };
-      fields.gesture.onchange = updateName;
-      updateName();
-    }
     const create = document.createElement("button");
     create.id = "bp-create";
     create.className = "primary";
-    create.textContent = lang("预览场景", "Review scene");
+    create.textContent = pad
+      ? lang("预览按键配置", "Review buttons")
+      : lang("预览场景", "Review scene");
     form.append(create);
     function refresh() {
       create.disabled =
         !alias.value.trim() ||
+        (pad && !pad.selected().length) ||
         Object.values(fields).some(
           (el) => (el.required && !el.value) || !el.checkValidity(),
         );
@@ -374,16 +325,10 @@ async function showScenes(host, { freshId, label }) {
           e.required,
       )
     )
-      info.textContent =
-        key === "press" && !gestures.length
-          ? lang(
-              "ZHA 未提供按键触发器，请检查设备适配。",
-              "ZHA reported no button triggers.",
-            )
-          : lang(
-              "缺少匹配的实体，请先检查设备和已启用的实体。",
-              "Check the required devices and enabled entities.",
-            );
+      info.textContent = lang(
+        "缺少匹配的实体，请先检查设备和已启用的实体。",
+        "Check the required devices and enabled entities.",
+      );
     create.onclick = () => {
       if (!host.valid(run) || create.disabled) return;
       const input = {},
@@ -398,26 +343,12 @@ async function showScenes(host, { freshId, label }) {
         );
         if (used.has(id)) selected.push(el.value);
       }
-      if (key === "press") {
-        const g = gestures[Number(input.gesture)];
-        input.presses = [
-          {
-            trigger: "device",
-            domain: "zha",
-            device_id: d.id,
-            type: g.type,
-            subtype: g.subtype,
-          },
-        ];
-        input.sequence = [
-          {
-            action: `${input.target.split(".")[0]}.${input.action}`,
-            target: { entity_id: input.target },
-          },
-        ];
-        delete input.gesture;
-        delete input.action;
-        delete input.target;
+      const picks = pad?.selected();
+      if (pad) {
+        if (!picks.length) return;
+        Object.assign(input, buttonInputs(d.id, picks));
+        selected.push(...picks.map((p) => p.target));
+        summary.push(...picks.map((p) => p.summary));
       }
       const warning =
         key === "alarm"
@@ -433,17 +364,7 @@ async function showScenes(host, { freshId, label }) {
             lang("设备或连接已变化。", "Device or connection changed."),
           );
         for (const id of selected) {
-          const before = h.entities[id],
-            now = host.h.entities[id];
-          if (
-            !host.h.states[id] ||
-            before?.device_id !== now?.device_id ||
-            before?.id !== now?.id ||
-            now?.disabled_by ||
-            host.h.devices[now?.device_id]?.disabled_by ||
-            host.left.has(now?.device_id) ||
-            (now?.device_id && !host.h.devices[now.device_id])
-          )
+          if (!unchanged(h, host.h, id, host.left))
             throw Error(
               lang(
                 "实体已变化，请重新选择。",
@@ -465,10 +386,14 @@ async function showScenes(host, { freshId, label }) {
         lang("保存并启用", "Save and enable"),
         async () => {
           check();
+          if (pad) {
+            await pad.verify(picks);
+            check();
+          }
           const use_blueprint = await install(h, key, input, check);
           check();
           const id = freshId();
-          await h.callApi("POST", `config/automation/config/${id}`, {
+          await host.saveAutomation(id, {
             alias: name,
             use_blueprint,
           });
@@ -476,10 +401,19 @@ async function showScenes(host, { freshId, label }) {
           form.hidden = true;
           host.$("#recipe").hidden = true;
           host.$("#review").replaceChildren(host.editLink(id, name));
-          info.textContent = lang(
-            "已保存。可在 HA 的蓝图页面重复使用此模板。",
-            "Saved. Reuse this template in Home Assistant’s Blueprints.",
-          );
+          info.textContent = pad
+            ? lang(
+                "已保存 " +
+                  picks.length +
+                  " 个手势，共一条自动化。请在 HA 中确认已启用。",
+                "Saved " +
+                  picks.length +
+                  " gestures in one automation. Check it is enabled in HA.",
+              )
+            : lang(
+                "已保存。可在 HA 的蓝图页面重复使用此模板。",
+                "Saved. Reuse this template in Home Assistant’s Blueprints.",
+              );
         },
       );
       const back = host.$("#back"),

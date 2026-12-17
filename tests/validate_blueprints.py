@@ -14,7 +14,7 @@ from homeassistant.components.automation.config import (
 )
 from homeassistant.components.automation.helpers import async_get_blueprints
 from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
-from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.core import Context, HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.script import Script
 from homeassistant.util.yaml import parse_yaml
@@ -64,7 +64,7 @@ SAMPLES = {
 }
 
 
-async def validate(hass):
+async def validate(hass: HomeAssistant) -> None:
     loader.async_setup(hass)
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     await bootstrap.async_load_base_functionality(hass)
@@ -124,7 +124,7 @@ async def validate(hass):
         print(f"{name}: {len(cases)} automation(s) validated")
 
 
-async def check_reentry(hass):
+async def check_reentry(hass: HomeAssistant) -> None:
     """Returning before timeout must restart the entire clear period."""
     moves = []
 
@@ -170,12 +170,98 @@ async def check_reentry(hass):
     print("Motion, re-entry and delayed switch-off passed")
 
 
-async def main():
+async def check_enabled(hass: HomeAssistant) -> None:
+    """Load five actual automations and deliver synthetic HA state and event triggers."""
+    from homeassistant.setup import async_setup_component
+
+    calls = []
+
+    @callback
+    def record(call: ServiceCall) -> None:
+        calls.append((call.domain, call.service, call.data.get("entity_id")))
+
+    for domain, service in [
+        ("switch", "turn_on"), ("light", "turn_on"), ("light", "turn_off"),
+        ("light", "toggle"), ("persistent_notification", "create"),
+    ]:
+        hass.services.async_register(domain, service, record)
+
+    state = hass.states.async_set
+    state("light.hall", "on")
+    state("input_boolean.away", "off")
+    state("binary_sensor.door", "off")
+    state("binary_sensor.motion", "off")
+    state("sensor.battery", "30")
+    rules = []
+    for name, cases in SAMPLES.items():
+        inputs = dict(cases[-1] if name == "alarm" else cases[0])
+        if name in ("open", "light"):
+            inputs["seconds"] = 1
+        rules.append({
+            "id": "check_" + name, "alias": name,
+            "use_blueprint": {"path": f"sonoff_toolkit/{name}-v1.yaml", "input": inputs},
+        })
+
+    device = SimpleNamespace(id=SAMPLES["press"][0]["presses"][0]["device_id"])
+    address = "00:11:22:33:44:55:66:77"
+    gesture = {"command": "hold", "endpoint_id": 4}
+    with (
+        patch.object(dr.DeviceRegistry, "async_get", return_value=device),
+        patch.object(dr, "async_get_device_and_config_entry_for_domain",
+                     return_value=(device, SimpleNamespace(domain="zha"))),
+        patch.object(config_entries.ConfigEntries, "async_wait_component", return_value=True),
+        patch("homeassistant.components.zha.device_trigger._get_device_trigger_data",
+              return_value=(address, {("remote_button_long_press", "button_4"): gesture})),
+    ):
+        assert await async_setup_component(hass, "automation", {"automation": rules})
+        await hass.async_start()
+        await hass.async_block_till_done()
+    for name in SAMPLES:
+        assert hass.states.is_state(f"automation.{name}", "on"), name
+    state("binary_sensor.motion", "on")
+    state("binary_sensor.door", "on")
+    state("sensor.battery", "15")
+    hass.bus.async_fire("zha_event", dict(gesture, device_ieee=address, endpoint_id=3))
+    await asyncio.sleep(0.25)
+    state("binary_sensor.motion", "off")
+    state("binary_sensor.door", "off")
+    await asyncio.sleep(1.2)
+    assert not calls, calls
+    print("Enabled all five. Already-lit lamp, early close, disarmed, threshold and wrong button OK")
+
+    hass.bus.async_fire("zha_event", dict(gesture, device_ieee=address))
+    await hass.async_block_till_done()
+    assert [call[:2] for call in calls] == [("light", "toggle")], calls
+    state("sensor.battery", "14")
+    await hass.async_block_till_done()
+    state("sensor.battery", "12")
+    await hass.async_block_till_done()
+    assert len(calls) == 2 and calls[-1][:2] == ("persistent_notification", "create"), calls
+    state("input_boolean.away", "on")
+    state("binary_sensor.door", "on")
+    await asyncio.sleep(1.3)
+    assert [call[:2] for call in calls[2:]] == [
+        ("switch", "turn_on"), ("persistent_notification", "create")
+    ], calls
+    assert calls[0][2] == ["light.hall"] and calls[2][2] == ["switch.siren"]
+    state("light.hall", "off")
+    state("binary_sensor.motion", "on")
+    await asyncio.sleep(0.25)
+    state("binary_sensor.motion", "off")
+    await asyncio.sleep(1.35)
+    assert calls[4:] == [
+        ("light", "turn_on", ["light.hall"]), ("light", "turn_off", ["light.hall"])
+    ], calls
+    print("Button, battery crossing, armed alarm, delayed notification and lighting OK", calls)
+
+async def main() -> None:
     with TemporaryDirectory() as tmp:
         hass = HomeAssistant(tmp)
+        hass.config.skip_pip = True
         try:
             await validate(hass)
             await check_reentry(hass)
+            await check_enabled(hass)
         finally:
             await hass.async_stop(force=True)
 

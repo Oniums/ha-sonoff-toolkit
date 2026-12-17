@@ -104,8 +104,13 @@ async def async_track_departures(hass, entry):
     store = Store(hass, 1, f"{DOMAIN}.departures")
     saved = await store.async_load() or {}
 
+    dirty = False
+
     @callback
-    def publish():
+    def publish() -> None:
+        """Coalesce bursts, but keep an unload-time barrier for rapid reloads."""
+        nonlocal dirty
+        dirty = True
         store.async_delay_save(lambda: dict(tracker.ids), 1)
         async_dispatcher_send(hass, CHANNEL)
 
@@ -134,6 +139,12 @@ async def async_track_departures(hass, entry):
         if event.data["action"] == "remove":
             tracker.update(event.data["device_id"], False)
 
+    async def flush_departures() -> None:
+        """Finish the pending write before a new entry reads the same store."""
+        if dirty:
+            await store.async_save(dict(tracker.ids))
+
+    entry.async_on_unload(flush_departures)
     entry.async_on_unload(tracker.detach)
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, changed)
@@ -149,7 +160,8 @@ async def async_track_departures(hass, entry):
     def subscribe(hass, connection, msg):
         @callback
         def send():
-            connection.send_event(msg["id"], sorted(hass.data.get(CHANNEL, ())))
+            ids = hass.data.get(CHANNEL)
+            connection.send_event(msg["id"], None if ids is None else sorted(ids))
 
         connection.subscriptions[msg["id"]] = async_dispatcher_connect(
             hass, CHANNEL, send
@@ -164,7 +176,8 @@ async def async_track_departures(hass, entry):
 
     hass.data[CHANNEL] = tracker.ids
     entry.async_on_unload(unload)
-    websocket_api.async_register_command(hass, subscribe)
+    if CHANNEL not in hass.data.get(websocket_api.DOMAIN, {}):
+        websocket_api.async_register_command(hass, subscribe)
     if saved != tracker.ids:
         publish()
     else:

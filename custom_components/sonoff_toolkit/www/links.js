@@ -1,7 +1,15 @@
 import { showScenes, isButton } from "./scenes.js";
-import { chinese, deviceLabel, ieee, uniqueId, transport } from "./identity.js";
+import {
+  chinese,
+  deviceLabel,
+  ieee,
+  uniqueId,
+  transport,
+  selectable,
+  unchanged,
+} from "./identity.js";
 const style = `
-:host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--primary-color,#087ea3)}
+:host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--blue)}
 :host([hidden]),[hidden]{display:none!important}
 *{box-sizing:border-box}
 nav,.actions{display:flex;gap:8px}.actions{flex-wrap:wrap}nav:lang(en) #automation{flex:1.35}nav button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
@@ -15,6 +23,15 @@ button.danger{color:var(--error-color,#c43344)}
 svg{width:18px;height:18px;flex:none}
 @container(max-width:375px){nav{gap:4px}nav button{font-size:12px;gap:4px}nav button svg{height:15px;width:15px}}@container(max-width:350px){nav button{flex-direction:column;white-space:normal}}
 @container(max-width:260px){nav:lang(en) button{padding-inline:0;font-size:11px}nav:lang(en) #automation{flex:1.5}}
+.pad-tabs,.pad-page{display:grid;gap:6px;min-width:0}
+.pad-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pad-tabs button{padding:6px 0;font-size:12px;font-weight:600}
+.pad-tabs small{display:block;font-weight:400;font-size:11px}
+.pad-tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}
+.pad-page{gap:10px}.pad-row{display:grid;align-items:center;grid-template-columns:3.4em minmax(0,1fr) minmax(74px,26%);gap:6px;font-size:13px;min-height:40px}
+.pad-row strong{font-weight:550}.pad-row small,.pad-row a{grid-column:2/-1}
+.pad-row select{padding-inline:5px;text-overflow:ellipsis}
+@container(max-width:305px){.pad-row{grid-template-columns:minmax(0,1fr) 78px;gap:4px}.pad-row strong{grid-column:1/-1}.pad-row small,.pad-row a{grid-column:1/-1}.pad-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #description{padding:10px 12px;background:color-mix(in srgb,var(--accent) 6%,var(--paper));border-radius:10px}p.review{white-space:pre-line}
 section,label,fieldset,aside{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 section:not(:empty){margin-top:14px}
@@ -66,11 +83,13 @@ class Links extends HTMLElement {
     this.open(null);
   }
   update(h, d, left) {
-    const allowed = h.user?.is_admin && d;
+    const allowed = h.user?.is_admin && d && h.connection?.connected !== false;
     const reset =
       this.device !== d ||
       this.h?.language !== h.language ||
       this.h?.connection !== h.connection ||
+      this.h?.user?.id !== h.user?.id ||
+      (this.hidden && allowed) ||
       !allowed;
     this.h = h;
     this.left = left;
@@ -79,7 +98,9 @@ class Links extends HTMLElement {
     if (reset) {
       this.open(null);
       this.$("#binding").hidden = !ieee(d);
-      this.$("#scenes span").textContent = this.t("推荐场景", "Scenes");
+      this.$("#scenes span").textContent = isButton(d)
+        ? this.t("按键配置", "Buttons")
+        : this.t("推荐场景", "Scenes");
       this.$("#automation span").textContent = this.t("自动化", "Automation");
       this.$("#binding span").textContent = this.t("设备绑定", "Binding");
     }
@@ -100,7 +121,7 @@ class Links extends HTMLElement {
       });
     else if (mode === "binding" && ieee(this.device)) this.binding();
     else if (isButton(this.device)) {
-      this.box.innerHTML = `<small>${this.t("请在推荐场景里为按键设置动作。", "Configure button actions under Scenes.")}</small><aside id="related"></aside>`;
+      this.box.innerHTML = `<small>${this.t("请在「按键配置」中设置单击、双击等动作。", "Assign gestures under Buttons.")}</small><aside id="related"></aside>`;
       this.related();
     } else this.automation();
   }
@@ -138,6 +159,7 @@ class Links extends HTMLElement {
       box.replaceChildren();
     };
     ok.onclick = async () => {
+      if (ok.disabled || !ok.isConnected) return;
       if (!this.valid(run)) {
         this.error(Error(this.t("连接已断开。", "Disconnected.")));
         return;
@@ -151,6 +173,21 @@ class Links extends HTMLElement {
         this.error(err);
       }
     };
+  }
+  async saveAutomation(key, config) {
+    // A lost POST response is ambiguous. Never replay it automatically.
+    try {
+      await this.h.callApi("POST", `config/automation/config/${key}`, config);
+    } catch (err) {
+      throw Error(
+        this.t(
+          "未确认保存结果。先在 HA 自动化列表中核对名称，避免重复创建。",
+          "Save not confirmed. Check the HA automation list before retrying.",
+        ) +
+          " " +
+          (err?.body?.message || err?.message || ""),
+      );
+    }
   }
   async binding() {
     const run = this.run;
@@ -170,6 +207,7 @@ class Links extends HTMLElement {
       const d = this.h.devices[row.device_reg_id];
       return (
         !row.active_coordinator &&
+        row.available !== false &&
         row.nwk !== 0 &&
         d &&
         !d.disabled_by &&
@@ -250,7 +288,13 @@ class Links extends HTMLElement {
             `${title} · ${source.selectedOptions[0].text} → ${target.selectedOptions[0].text}`,
             this.t("确认", "Confirm") + ` ${title}`,
             async () => {
+              const matches = await this.h.callWS({
+                type: "zha/devices/bindable",
+                ieee: a,
+              });
+              if (!this.valid(run)) return;
               if (
+                !matches.some((row) => row.ieee === b && usable(row)) ||
                 ![a, b].every((id) =>
                   devices.some((row) => row.ieee === id && usable(row)),
                 )
@@ -297,12 +341,14 @@ class Links extends HTMLElement {
       actuator = this.$("#actuator"),
       action = this.$("#action"),
       alias = this.$("#alias");
-    const own = (e) => h.entities[e.entity_id]?.device_id === id;
+    const own = (e) =>
+      h.entities[e.entity_id]?.device_id === id &&
+      h.entities[e.entity_id].platform === transport(this.device);
     const states = Object.values(h.states).filter(
       (e) =>
         e?.entity_id &&
-        !h.entities[e.entity_id]?.disabled_by &&
-        !this.left.has(h.entities[e.entity_id]?.device_id),
+        selectable(h, e.entity_id, this.left) &&
+        (h.entities[e.entity_id]?.device_id !== id || own(e)),
     );
     const binary = states.filter((e) =>
       e.entity_id.startsWith("binary_sensor."),
@@ -431,14 +477,7 @@ class Links extends HTMLElement {
         this.t("保存并启用", "Save and enable"),
         async () => {
           for (const key of [a, b]) {
-            const ref = this.h.entities[key];
-            if (
-              !this.h.states[key] ||
-              h.entities[key]?.device_id !== ref?.device_id ||
-              ref?.disabled_by ||
-              this.left.has(ref?.device_id) ||
-              (ref?.device_id && !this.h.devices[ref.device_id])
-            )
+            if (!unchanged(h, this.h, key, this.left))
               throw Error(
                 this.t(
                   "实体已变更，请重新选择。",
@@ -447,11 +486,7 @@ class Links extends HTMLElement {
               );
           }
           const key = freshId();
-          await this.h.callApi(
-            "POST",
-            `config/automation/config/${key}`,
-            config,
-          );
+          await this.saveAutomation(key, config);
           if (this.run !== run) return;
           this.$("fieldset").hidden = true;
           this.$("#review").replaceChildren(this.editLink(key, config.alias));

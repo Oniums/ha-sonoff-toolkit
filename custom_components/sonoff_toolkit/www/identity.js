@@ -79,7 +79,35 @@ const deviceLabel = (h, d) =>
   [uniqueId(h, d), h.areas?.[d.area_id]?.name, nameOf(d)]
     .filter(Boolean)
     .join(" · ");
+// Helpers and lights without a device registry entry are valid targets too.
+function selectable(h, id, left) {
+  const state = h.states[id],
+    ref = h.entities[id],
+    d = h.devices[ref?.device_id];
+  return (
+    !!state &&
+    state.state !== "unavailable" &&
+    !ref?.disabled_by &&
+    (!ref?.device_id || (!!d && !d.disabled_by && !left.has(d.id)))
+  );
+}
+function unchanged(before, h, id, left) {
+  const a = before.entities[id],
+    b = h.entities[id];
+  return (
+    selectable(h, id, left) &&
+    !!a === !!b &&
+    ["device_id", "id", "platform", "translation_key", "entity_category"].every(
+      (key) => a?.[key] === b?.[key],
+    ) &&
+    ieee(before.devices[a?.device_id]) === ieee(h.devices[b?.device_id]) &&
+    before.states[id]?.attributes.device_class ===
+      h.states[id]?.attributes.device_class
+  );
+}
 export {
+  selectable,
+  unchanged,
   transport,
   chinese,
   model,

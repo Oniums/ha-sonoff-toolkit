@@ -20,25 +20,37 @@ function watch(connection, listener) {
   if (!connection?.subscribeMessage) return;
   let feed = feeds.get(connection);
   if (!feed) {
-    feed = { listeners: new Set(), ids: new Set() };
+    // A missing snapshot is not proof that every device is still paired.
+    feed = { listeners: new Set(), ids: null };
     feeds.set(connection, feed);
-    feed.unsubscribe = connection
-      .subscribeMessage(
-        (ids) => {
-          feed.ids = new Set(ids);
-          for (const notify of [...feed.listeners]) notify(feed.ids);
-        },
-        { type: "sonoff_toolkit/departures" },
-      )
-      .catch(() => {
-        feeds.delete(connection);
-      });
+    const subscribe = () => {
+      feed.unsubscribe = connection
+        .subscribeMessage(
+          (ids) => {
+            feed.ids = Array.isArray(ids) ? new Set(ids) : null;
+            for (const notify of [...feed.listeners]) notify(feed.ids);
+          },
+          { type: "sonoff_toolkit/departures" },
+        )
+        .catch(() => {
+          if (feeds.get(connection) !== feed) return;
+          feed.ids = null;
+          for (const notify of [...feed.listeners]) notify(null);
+          // A transient error during startup must not require a dashboard reload.
+          if (feed.listeners.size) {
+            feed.delay = Math.min((feed.delay || 500) * 2, 30000);
+            feed.retry = setTimeout(subscribe, feed.delay);
+          }
+        });
+    };
+    subscribe();
   }
   feed.listeners.add(listener);
   listener(feed.ids);
   return () => {
     feed.listeners.delete(listener);
     if (!feed.listeners.size) {
+      clearTimeout(feed.retry);
       if (feeds.get(connection) === feed) feeds.delete(connection);
       feed.unsubscribe.then((stop) => stop?.()).catch(() => {});
     }
@@ -62,8 +74,10 @@ class MembershipElement extends HTMLElement {
     this.unwatch?.();
     this.connection = c;
     this.left = new Set();
+    this.suspended = false;
     this.unwatch = watch(c, (ids) => {
-      this.left = ids;
+      this.suspended = ids === null;
+      this.left = ids ?? new Set();
       this.render();
     });
   }
@@ -76,7 +90,7 @@ class MembershipElement extends HTMLElement {
   }
 }
 const sharedStyle = `
-:host{display:block;min-width:0;--ink:var(--primary-text-color,#172842);--muted:var(--secondary-text-color,#586d83);--line:var(--divider-color,#e3eaf2);--paper:var(--card-background-color,#fff);--blue:var(--primary-color,#087ea3);--green:var(--success-color,#138563);--alarm:var(--error-color,#c43344);color:var(--ink);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+:host{display:block;min-width:0;--ink:var(--primary-text-color,#172842);--muted:var(--secondary-text-color,#586d83);--line:var(--divider-color,#e3eaf2);--paper:var(--card-background-color,#fff);--blue:color-mix(in srgb,var(--primary-color,#087ea3) 74%,var(--ink));--green:var(--success-color,#138563);--alarm:color-mix(in srgb,var(--error-color,#c43344) 78%,var(--ink));color:var(--ink);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 *{box-sizing:border-box}
 :host([hidden]),[hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -101,9 +115,9 @@ header .kicker{overflow-wrap:anywhere}
 @container(max-width:415px){header:lang(en) .kicker{font-size:10px;letter-spacing:.02em}header:lang(en) .status{font-size:12px;padding-inline:8px;gap:5px}header:lang(en) h2{font-size:16px}}
 header.header>svg{width:42px;height:46px;flex:none;display:block;margin-inline:-3px;filter:drop-shadow(0 3px 2px #21487522)}
 header .status{line-height:1.5}
-header .status[data-state=ready],header .status[data-state=on]{color:var(--green)}
-header .status[data-state=active],header .status[data-state=off]{color:var(--blue)}
-header .status[data-state=alarm]{color:var(--alarm)}
+header .status[data-state=ready],header .status[data-state=on]{color:color-mix(in srgb,var(--green) 70%,var(--ink))}
+header .status[data-state=active],header .status[data-state=off]{color:color-mix(in srgb,var(--blue) 70%,var(--ink))}
+header .status[data-state=alarm]{color:color-mix(in srgb,var(--alarm) 75%,var(--ink))}
 header #manage svg{width:21px;height:21px}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;border-bottom:1px solid var(--line);padding-bottom:15px;margin-top:-2px;align-items:start}
 .metrics[data-count="1"]{grid-template-columns:minmax(0,1fr)}
@@ -189,9 +203,33 @@ class DeviceCard extends MembershipElement {
       this.entries?.every(
         (e) => prev.states[e.entity_id] === h.states[e.entity_id],
       )
-    )
+    ) {
+      // Forms may reference another device. Keep its states fresh even when
+      // none of this card's own entities require a repaint.
+      this.$("sonoff-toolkit-links").h = h;
       return;
+    }
     this.render();
+  }
+  // Recheck the live registry at dispatch, including after a delayed action.
+  canControl(entity) {
+    const h = this._hass;
+    const ref = h?.entities?.[entity?.entity_id];
+    return !!(
+      this.isConnected &&
+      !this.inactive &&
+      !this.preview &&
+      !this.suspended &&
+      !this.left.has(this.deviceId) &&
+      h?.connection?.connected !== false &&
+      isDevice(h?.devices?.[this.deviceId], this.constructor.product) &&
+      ref &&
+      !ref.disabled_by &&
+      ref.device_id === this.deviceId &&
+      this.entries.includes(ref) &&
+      h.states[entity.entity_id] === entity &&
+      entity.state !== "unavailable"
+    );
   }
   setPresence(element, state) {
     const value =
@@ -237,7 +275,24 @@ class DeviceCard extends MembershipElement {
     const h = this._hass;
     const d = h.devices?.[this.deviceId];
     const active =
-      isDevice(d, this.constructor.product) && !this.left.has(this.deviceId);
+      !this.suspended &&
+      isDevice(d, this.constructor.product) &&
+      !this.left.has(this.deviceId);
+    const address = active ? ieee(d) || d.id : null;
+    if (
+      address !== this.address ||
+      this.session !== h.connection ||
+      this.account !== h.user?.id ||
+      (this.online && h.connection?.connected === false)
+    ) {
+      this.confirming = false;
+      this.cancel?.();
+      this.stopWaiting?.();
+      this.drafts?.clear();
+    }
+    this.address = address;
+    this.session = h.connection;
+    this.account = h.user?.id;
     this.inactive = !active;
     this.online = h.connection?.connected !== false;
     this.entries = active ? deviceEntries(h, d) : [];

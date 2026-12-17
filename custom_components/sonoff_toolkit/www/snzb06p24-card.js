@@ -432,6 +432,7 @@ const product = "SNZB-06P24";
           this._hass.connection?.connected === false ||
           !this.isConnected ||
           !this.ready ||
+          !this.canControl(this.entities.spatial_learning) ||
           device !== this.deviceId ||
           button !== this.entities.spatial_learning?.entity_id ||
           this.view !== "prep" ||
@@ -471,8 +472,7 @@ const product = "SNZB-06P24";
         return;
       const entity = this.entities[key];
       if (
-        !entity ||
-        entity.state === "unavailable" ||
+        !this.canControl(entity) ||
         !this.isConnected ||
         this._hass.connection?.connected === false ||
         this.pending ||

@@ -110,6 +110,7 @@ function setup() {
         case "zha/devices":
           return rows;
         case "zha/devices/bindable":
+          if (window.noMatches) return [];
           return rows.filter(
             (d) =>
               d.active_coordinator ||
@@ -160,6 +161,94 @@ async function demo(t) {
 }
 const radar = "sonoff-toolkit-snzb06p24-card",
   siren = "sonoff-toolkit-snzb09p-card";
+
+test("an alarm confirmation cannot survive a renamed entity or changed address", async (t) => {
+  const p = await demo(t);
+  const result = await p.evaluate(() => {
+    const card = panel.shadowRoot
+      .querySelector("sonoff-toolkit-devices")
+      .cards.get("first");
+    const alarm = card.shadowRoot.querySelector("#alarm");
+    alarm.click();
+    const { "switch.first": old, ...refs } = h.entities;
+    const { "switch.first": previous, ...states } = h.states;
+    const id = "switch.renamed";
+    refresh({
+      entities: { ...refs, [id]: { ...old, entity_id: id } },
+      states: { ...states, [id]: { ...previous, entity_id: id } },
+    });
+    alarm.click();
+    refresh({
+      devices: {
+        ...h.devices,
+        first: {
+          ...h.devices.first,
+          identifiers: [["zha", "00:11:22:33:44:55:AA:BB"]],
+        },
+      },
+    });
+    alarm.click();
+    return writes;
+  });
+  assert.deepEqual(result, []);
+});
+
+test("unloaded toolkit blocks open cards until a fresh membership snapshot", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => depart(null));
+  assert.equal(await p.locator("#alarm:visible").count(), 0);
+  await p.evaluate(() => depart(["first"]));
+  assert.equal(await p.locator("#alarm:visible").count(), 1);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("a failed membership subscription retries once per connection, never assuming presence", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const original = h.connection.subscribeMessage;
+    window.retries = 0;
+    refresh({
+      connection: {
+        connected: true,
+        subscribeMessage: async (...args) => {
+          if (++window.retries === 1) throw Error("Startup");
+          return original(...args);
+        },
+      },
+    });
+  });
+  assert.equal(await p.locator("#alarm:visible").count(), 0);
+  await p.waitForFunction(() => window.retries === 2);
+  assert.equal(await p.locator("#alarm:visible").count(), 2);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("empty panel recovers on pairing, then follows area and device names", async (t) => {
+  const p = await demo(t),
+    list = p.locator("sonoff-toolkit-devices");
+  await p.evaluate(() => {
+    window.original = h.devices.first;
+    refresh({ devices: { invalid: h.devices.invalid } });
+  });
+  assert.equal(await list.locator("ha-card").count(), 0);
+  assert.match(await list.locator("p").innerText(), /ZHA/);
+  await p.evaluate(() => refresh({ devices: { first: window.original } }));
+  assert.equal(await list.locator("ha-card").count(), 1);
+  await p.evaluate(() =>
+    refresh({
+      devices: {
+        first: {
+          ...window.original,
+          name_by_user: "Hall alarm",
+          area_id: "study",
+        },
+      },
+    }),
+  );
+  assert.equal(await list.locator("h2").innerText(), "Hall alarm");
+  assert.match(await list.locator(".identity").innerText(), /书房/);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
 
 test("automatic panel, manual visibility, rejoin, duplicate suffixes and offline devices", async (t) => {
   const p = await demo(t),
@@ -255,7 +344,10 @@ test("create and review HA rules from both products, scope to selected devices",
   await r.locator("#confirm").click();
   const [method, path, rule] = await p.evaluate(() => writes[0]);
   assert.equal(method, "POST");
-  assert.match(path, /^config\/automation\/config\/sonoff_toolkit_[0-9a-f]{32}$/);
+  assert.match(
+    path,
+    /^config\/automation\/config\/sonoff_toolkit_[0-9a-f]{32}$/,
+  );
   assert.deepEqual(rule.triggers, [
     {
       trigger: "state",
@@ -294,6 +386,12 @@ test("ZHA capability filtering, confirmed binding and unbinding, compact layout"
   await s.locator("#source").selectOption("00:11:22:33:10:00:00:01");
   assert.equal(await s.locator("#target option").count(), 2);
   await s.locator("#target").selectOption("00:11:22:33:10:00:00:02");
+  await s.locator("#bind").click();
+  await p.evaluate(() => (window.noMatches = true));
+  await s.locator("#confirm").click();
+  await s.locator("#feedback[role=alert]").waitFor();
+  assert.deepEqual(await p.evaluate(() => writes), []);
+  await p.evaluate(() => (window.noMatches = false));
   for (const op of ["bind", "unbind"]) {
     await s.locator("#" + op).click();
     await s.locator("#confirm").click();

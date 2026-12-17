@@ -3,10 +3,11 @@
 from functools import partial
 from pathlib import Path
 
-from homeassistant.components import frontend, panel_custom
+from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 
+from .attribute_validation import CHECK_ATTRIBUTE, check_attribute
 from .const import DOMAIN
 from .membership import async_track_departures
 
@@ -28,6 +29,8 @@ async def async_register_card(hass, entry):
         hass.data[path] = True
 
     await async_track_departures(hass, entry)
+    if CHECK_ATTRIBUTE not in hass.data.get(websocket_api.DOMAIN, {}):
+        websocket_api.async_register_command(hass, check_attribute)
     url = f"{path}/dashboard.js"
     frontend.add_extra_js_url(hass, url)
     entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, url))

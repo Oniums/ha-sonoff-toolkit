@@ -27,7 +27,7 @@ The SNZB-09P handler and device tests come from [zigpy/zha-device-handlers PR 51
 
 ## Running the tests
 
-Run these commands from the repository root in a Python 3.12 or newer virtual environment.
+Run these commands from the repository root in a Python 3.14 virtual environment. For a full run, use the HA requirements below instead of installing the smaller set separately.
 
 ```sh
 python -m pip install -r requirements-test.txt
@@ -40,13 +40,31 @@ To exercise all dashboard cards, use Node.js 22 with Playwright Core and Chrome 
 node --test tests/*-card.cjs
 ```
 
-For a separate offline check, use Python 3.14 and the HA Core 2026.12.2 dependencies in a clean virtual environment. This loads each template through HA, simulates the ZHA button registry and runs the light actions with in-memory states and services.
+Install [the pinned HA dependencies](../requirements-ha-test.txt) in a clean environment. The checks run locally after installation. They use temporary configuration directories, synthetic device events, mocked HTTP/static registration and in-memory services. They do not contact a coordinator or validate physical effects.
 
 ```sh
-python -m pip install -r requirements-test.txt homeassistant==2026.12.2 aiousbwatcher==1.1.2 serialx==1.15.1 aiohasupervisor==0.11.0 universal-silabs-flasher==1.3.0 ha-silabs-firmware-client==0.4.0 pygbl==1.2.0
+python -m pip install -r requirements-ha-test.txt
+python -m pytest -q
+python tests/validate_install.py
+python tests/validate_lifecycle.py
 python tests/validate_blueprints.py
+python tests/validate_buttons.py
 python tests/validate_management.py
+python tests/validate_package.py
+git diff --check
 ```
+
+### Release checks
+
+The [button dispatch check](../tests/validate_buttons.py) also needs Node.js 22. It loads the shipped JavaScript compiler and the pinned ZHA trigger maps, enables both remote automations and checks each action target against synthetic events. The original press blueprint still accepts single-action rules.
+
+- The [support table](../README.md#支持哪些设备) is checked against the live JavaScript registry in [layout-card.cjs](../tests/layout-card.cjs). Its rows link to the model tests. All models share the [management](../tests/management-card.cjs) and [identity and lifecycle](../tests/devices-card.cjs) code. Verify on the exact transport and revision before claiming hardware support.
+- The install test drives the HA config flow, restarts, disables and removes the entry. The lifecycle test exercises radio listener ownership and storage. Static routes and stateless WebSocket handlers are process-wide. Unload removes the panel, JS URL and radio listeners, clears the active channel and suspends existing browser subscriptions. No Zigbee write is performed by the attribute-check command.
+- Check the source archive and a local candidate with `python tests/validate_package.py --version VERSION --output /tmp/toolkit.zip`. The ZIP is a config-directory overlay with `custom_components/sonoff_toolkit/`, license and Marketplace metadata. It is separate from the full GitHub source archive. The validator inspects tracked and non-ignored new files. Review `git status` too, since untracked files are not included in a Git tag. Missing branding must fail the negative control.
+- For an upgrade rehearsal use a fresh temporary directory. Extract the previous release's `custom_components/` there and run `python tests/validate_install.py DIRECTORY new`. Replace only the integration with the unpacked candidate. Run the same command with `upgrade`, then `remove` in separate processes. These checks use temporary HA storage and may change that directory. Never point them at a live configuration.
+- Before publishing, verify the actual download, connection to GitHub, remote icon preview, post-install icon, update and rollback in a disposable HA installation. Check administrator and regular accounts. For physical alarms and deletion tests use dedicated devices with explicit permission.
+
+Use the HA [config entry lifecycle](https://developers.home-assistant.io/docs/config_entries_index/), [unload guidance](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/config-entry-unloading/) and [custom card interface](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-card/) as implementation references. The [HACS integration](https://github.com/hacs/integration/blob/main/custom_components/hacs/__init__.py) is a community example. These checks are project conventions, with no claim of HA certification or default catalog listing.
 
 ## 界面回归参考
 

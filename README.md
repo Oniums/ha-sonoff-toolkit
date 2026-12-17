@@ -31,14 +31,21 @@
 
 ## 支持哪些设备
 
-| 型号 | 在卡片上可以做什么 |
-| --- | --- |
-| SNZB-01P、SNZB-01M | 查看最近一次按键动作和时间，为不同按键和手势设置联动。 |
-| SNZB-03P、SNZB-03PR2、SNZT-03P | 查看移动状态和变化时间，按设备能力查看光照、调整无人延时。 |
-| SNZB-04P、SNZB-04PR2、SNZT-04P | 查看门窗开合、变化时间和防拆状态，设置未关提醒。 |
-| SNZB-06P | 查看有人或无人、光照状态，调整无人延时。 |
-| SNZB-06P24 | 设置七段检测区间、无人延时、灵敏度和照度偏移，启动空间学习。 |
-| SNZB-09P | 启停报警，选择音色、音量和时长，分别控制报警声和报警灯。 |
+| 型号 / Model | 接入 / Transport | 卡片功能 / Controls and readings | [回归测试 / Tests](docs/development.md#running-the-tests) |
+| --- | --- | --- | --- |
+| SNZB-01P | ZHA | 最近按键动作、时间、手势联动 / Button history and gestures | [按键](tests/scenes-card.cjs) |
+| SNZB-01M | ZHA | 四键分辨、最近动作、按键联动 / Per-button actions and history | [四键](tests/scenes-card.cjs) |
+| SNZB-03P | ZHA | 移动、光照状态、无人延时 / Motion, light state and clear delay | [移动与延时](tests/scenes-card.cjs) |
+| SNZB-03PR2 | ZHA | 移动、变化时间、联动 / Motion, timestamp and scenes | [移动](tests/scenes-card.cjs) |
+| SNZT-03P | ZHA / Matter | 移动、变化时间、联动 / Motion, timestamp and scenes | [接入与照明](tests/scenes-card.cjs) |
+| SNZB-04P | ZHA | 门窗开合、变化时间、未关提醒 / Contact history and left-open alert | [门窗](tests/scenes-card.cjs) |
+| SNZB-04PR2 | ZHA | 门窗开合、变化时间、声光联动 / Contact history and siren alert | [声光场景](tests/scenes-card.cjs) |
+| SNZT-04P | ZHA / Matter | 门窗开合、变化时间、未关提醒 / Contact history and left-open alert | [接入与提醒](tests/scenes-card.cjs) |
+| SNZB-06P | ZHA | 人体存在、光照状态、无人延时 / Presence, light state and clear delay | [存在与延时](tests/scenes-card.cjs) |
+| SNZB-06P24 | ZHA | 七段检测、延时、灵敏度、照度偏移、空间学习 / Seven zones, delay, sensitivity, illuminance offset and learning | [卡片](tests/snzb06p24-card.cjs) · [Quirk](tests/test_sonoff_snzb06p24.py) |
+| SNZB-09P | ZHA | 启停报警、音色、音量、时长、声光开关 / Siren, tone, volume, duration, sound and light | [卡片](tests/snzb09p-card.cjs) · [Quirk](tests/test_sonoff_snzb09p.py) |
+
+[全型号卡片测试](tests/layout-card.cjs)逐一核对型号、接入方式和单卡选择。电量、防拆等读数取决于 HA 暴露的实体。以上测试使用模拟数据，不能替代对应硬件和固件的实测。
 
 只有 **SNZB-06P24** 和 **SNZB-09P** 随集成提供专用 Quirk。其他卡片使用 HA 已有的实体和触发器，可用控件取决于设备和实体的启用状态。SNZT-03P、SNZT-04P 也能识别部分通过 Matter 接入的设备，[查看识别条件](docs/guide.md#接入方式)。
 
@@ -53,7 +60,9 @@
 
 ## 从卡片设置联动
 
-管理员打开卡片底部的 **推荐场景**，就能使用按键场景、感应照明、门窗未关提醒、声光提醒和低电量提醒。每张卡片只显示适用的场景。
+**刚配对无线按键？** 管理员打开卡片底部的 [按键配置](docs/guide.md#按键配置)，给单击、双击、三击和长按分别选目标与动作。01M 可以切换 4 个按键，一次填完最多 16 项。01P 按 ZHA 实际提供的手势显示，通常有单击、双击和长按。留空的手势会跳过，确认后整批保存为一条自动化。
+
+其他设备打开 **推荐场景**，按型号使用感应照明、门窗未关提醒、声光提醒和低电量提醒。
 
 例如，打开门窗传感器的 **推荐场景 → 门窗未关提醒**，把「持续打开」设为 `300` 秒，点 **预览场景 → 保存并启用**。门窗连续打开 5 分钟后，HA 通知中心就会收到提醒。
 
@@ -80,3 +89,17 @@ Toolkit for SONOFF supports 11 SONOFF device models in Home Assistant. It includ
 3. To use another dashboard, choose **Edit → Add card**. Search for `Toolkit for SONOFF` for the automatic list or a model such as `SNZB-06P24` for a single device.
 
 If a control is missing, check the device’s enabled entities. For an existing SNZB-09P automation, check whether you need to replace the previous `siren` action with the new alarm `switch`. Install future updates through Marketplace and refresh after restarting.
+
+**Compatibility** · See the [model and test table](#支持哪些设备). SNZT-03P and SNZT-04P may also appear over Matter if HA exposes a matching product name or model. Other listed devices use ZHA. Battery, tamper, light and delay controls depend on the entities available. Existing manufacturer/model quirks take precedence, independently for each model.
+
+**Installation issues** · In **Settings → Marketplace → Add from link**, paste `https://github.com/Oniums/ha-sonoff-toolkit`, choose **Integration** and follow GitHub authorization if prompted. The remote catalog preview may lack an icon before installation. After setup, restart HA and hard-refresh the browser if the picker shows only **Manual**. Check the device model, transport and enabled entities before pairing again.
+
+**Daily use** · Identify similar devices by name, area and suffix. Offline devices remain listed. A confirmed departure or deletion hides the card. If the device returns with a new HA ID, select it again on manual cards. Keep people outside the detection area during space learning and wait for the sensor’s result. A countdown alone cannot confirm success.
+
+**Button setup** · Administrators can open **Buttons** on a paired 01M or 01P. Choose a target and action for each gesture. Switch between the four 01M buttons without losing selections. The 01M supports up to 16 assignments. The 01P normally offers single, double and long presses. Only gestures reported by ZHA can be assigned. Choose **Review buttons → Save and enable** to save the filled rows as one automation. Blank rows are skipped. Existing linked assignments can be edited in HA.
+
+**Administrators** · Open **Scenes** for sensor lighting, left-open alerts, siren alerts and low-battery notifications. Review the target before saving. Without an arming helper the siren can sound on every matching transition. If saving is interrupted, check **Settings → Automations & scenes** before retrying. Use **Automation** for custom rules, **Binding** for compatible ZHA pairs, and **⋮** for management. Read back written values. A submitted request does not confirm a device response. Matter devices have no Zigbee tools.
+
+**Rollback** · Back up HA before an update. For a failed upgrade, restore the pre-update backup, restart and refresh. To uninstall, disable affected automations first, remove the Toolkit entry and its Marketplace files, restart and check entity references. Removing a card does not stop automations or remove imported blueprints.
+
+[Report a problem or contribute / 反馈与贡献](CONTRIBUTING.md) · [Testing and sources / 测试与来源](docs/development.md)

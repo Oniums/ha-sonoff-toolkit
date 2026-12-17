@@ -1,5 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const { chromium } = require("playwright-core");
 const loadCards = require("./load.cjs");
 
@@ -161,6 +163,7 @@ async function demo(t, count = 4) {
   });
   t.after(() => browser.close());
   const page = await browser.newPage({
+    hasTouch: true,
     viewport: { width: 1190, height: 950 },
   });
   page.setDefaultTimeout(3500);
@@ -199,6 +202,114 @@ function checkPacking(items, columns) {
     bottoms.set(b.left, b.bottom);
   }
 }
+test("persisted manual types select each exact model on supported transports", async (t) => {
+  const p = await demo(t, models.length);
+  for (const via of ["zha", "matter"]) {
+    const matched = await p.evaluate(
+      ({ via, models }) => {
+        const devices = {},
+          entities = {};
+        for (const [id, d] of Object.entries(h.devices))
+          devices[id] = { ...d, identifiers: [[via, d.identifiers[0][1]]] };
+        for (const [id, e] of Object.entries(h.entities))
+          entities[id] = { ...e, platform: via };
+        return models.map((model, i) => {
+          const conf = {
+            device: "sample" + i,
+            type:
+              "custom:sonoff-toolkit-" +
+              model.toLowerCase().replace("-", "") +
+              "-card",
+          };
+          const card = document.createElement(conf.type.slice(7));
+          card.setConfig(JSON.parse(JSON.stringify(conf)));
+          card.hass = { ...h, devices, entities };
+          document.body.append(card);
+          const match =
+            !card.hidden &&
+            card.deviceId === conf.device &&
+            card.entries.length > 0 &&
+            card.entries.every((e) => e.device_id === conf.device);
+          card.remove();
+          return match;
+        });
+      },
+      { via, models },
+    );
+    assert.deepEqual(
+      matched,
+      models.map((m) => via === "zha" || m.startsWith("SNZT-")),
+    );
+  }
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("registered models reflow in both themes, locales and keyboard navigation", async (t) => {
+  const p = await demo(t, models.length);
+  const table = readFileSync(path.join(__dirname, "../README.md"), "utf8");
+  const rows = [...table.matchAll(/^\| (SNZ[BT]-[A-Z0-9]+) \| ([^|]+) \|/gm)];
+  assert.deepEqual(rows.map((m) => m[1]).sort(), [...models].sort());
+  for (const [, model, via] of rows)
+    assert.equal(via, model.startsWith("SNZT") ? "ZHA / Matter" : "ZHA");
+  assert.deepEqual(
+    await p.evaluate(async () =>
+      [...(await import("/shared.js")).products.keys()].sort(),
+    ),
+    [...models].sort(),
+  );
+  for (const language of ["en", "zh-Hans"]) {
+    for (const theme of ["light", "dark"]) {
+      await p.evaluate(
+        ({ language, theme }) => {
+          const dark = theme === "dark";
+          document.body.style.cssText = `color-scheme:${theme};background:${dark ? "#121212" : "#f3f5f7"};
+          --card-background-color:${dark ? "#202124" : "#fff"};
+          --primary-text-color:${dark ? "#fff" : "#172842"};
+          --secondary-text-color:${dark ? "#cad6e2" : "#536271"}`;
+          refresh({ language });
+        },
+        { language, theme },
+      );
+      for (const width of [320, 390, 768, 1440]) {
+        await p.setViewportSize({ width, height: 900 });
+        const layout = await boxes(p);
+        assert.equal(layout.length, models.length);
+        assert.equal(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+        for (const [i, a] of layout.entries()) {
+          assert.ok(a.left >= 0 && a.right <= width && a.bottom > a.top);
+          for (const b of layout.slice(i + 1))
+            assert.ok(
+              a.right <= b.left ||
+                b.right <= a.left ||
+                a.bottom <= b.top ||
+                b.bottom <= a.top,
+              "overlap",
+            );
+        }
+        if (process.env.TOOLKIT_SCREENSHOTS && [390, 1440].includes(width))
+          await p.screenshot({
+            fullPage: true,
+            path: `${process.env.TOOLKIT_SCREENSHOTS}/${theme}-${language}-${width}.png`,
+          });
+      }
+    }
+  }
+  await p.locator("summary").focus();
+  await p.keyboard.press("Enter");
+  assert.ok(await p.locator("#alarm_duration").isVisible());
+  await p.keyboard.press("Space");
+  assert.ok(await p.locator("#alarm_duration").isHidden());
+  await p.setViewportSize({ width: 390, height: 820 });
+  await p.locator("summary").tap();
+  assert.ok(await p.locator("#alarm_duration").isVisible());
+  await p.locator("summary").tap();
+  assert.ok(await p.locator("#alarm_duration").isHidden());
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
 test("sidebar and dashboard reflow under the shortest card while an alarm draft is open", async (t) => {
   const p = await demo(t);
   const size = (width) => p.setViewportSize({ width, height: 900 });
@@ -287,6 +398,32 @@ test("all supported models share firmware, icons and visible labels in both lang
   assert.equal(await p.locator(".insight b").first().innerText(), "长按");
   assert.match(await p.locator(".insight b").nth(1).innerText(), /3.*长按/);
 });
+test("zero, unavailable, disabled, missing and unknown stay distinct", async (t) => {
+  const p = await demo(t);
+  const read = (state) =>
+    p.evaluate((value) => {
+      const id = "sensor.cell_0",
+        ref = { ...h.entities[id], disabled_by: null };
+      const states = { ...h.states, [id]: { ...h.states[id], state: value } };
+      const entities = { ...h.entities, [id]: ref };
+      if (value === "disabled") ref.disabled_by = "user";
+      if (value === "missing") delete entities[id];
+      refresh({ language: "en", entities, states });
+      return panel.shadowRoot
+        .querySelector("sonoff-toolkit-devices")
+        .cards.get("sample0")
+        .shadowRoot.querySelector("#battery").textContent;
+    }, state);
+  for (const [key, expected] of [
+    ["0", "0%"],
+    ["unknown", "Unknown"],
+    ["unavailable", "Unavailable"],
+    ["disabled", "Disabled"],
+    ["missing", "No entity"],
+  ])
+    assert.equal(await read(key), expected);
+});
+
 test("firmware fallback cannot borrow an available upgrade, another device, transport or disabled entity", async (t) => {
   const p = await demo(t);
   await p.evaluate(() => {

@@ -96,7 +96,11 @@ function setup() {
     callWS: async (q) => {
       calls.push(q);
       switch (q.type) {
+        case "sonoff_toolkit/check_attribute":
+          if (q.attribute == null) return { writable: [19] };
+          return { valid: q.attribute === 19 && q.value <= 255 };
         case "zha/device":
+          if (window.offline) return { ...rows[0], available: false };
           return window.mismatch
             ? rows[1]
             : rows.find((r) => q.ieee === r.ieee);
@@ -308,6 +312,32 @@ test("Basic cluster and manufacturer override, safe read, write review and expli
   assert.doesNotMatch(await d.innerText(), /stale/);
   assert.equal(await d.locator("#manufacturer").inputValue(), "");
 });
+test("read-only, out-of-range and offline writes stop before the ZHA service", async (t) => {
+  const p = await demo(t),
+    d = await open(p);
+  await d.locator("#tab-clusters").click();
+  await d.locator("#read").waitFor();
+  assert.equal(await d.locator("#write").count(), 0, "model is read-only");
+  for (const [term, value] of [
+    ["alarm_mask", "256"],
+    ["alarm_mask", "2"],
+  ]) {
+    await d.locator("#filter").fill(term);
+    if (value === "2")
+      await p.evaluate(() => {
+        window.offline = true;
+      });
+    if (!(await d.locator("#value").isVisible()))
+      await d.locator("summary").click();
+    await d.locator("#value").fill(value);
+    await d.locator("#write").click();
+    await d.locator("#confirm-action").click();
+    await d.locator("#confirm-action").waitFor({ state: "hidden" });
+    assert.deepEqual(await writes(p), []);
+    assert.equal(await d.locator("#notice").getAttribute("role"), "alert");
+  }
+});
+
 test("cluster commands and writes cannot cross devices or survive departure", async (t) => {
   const p = await demo(t),
     d = await open(p);
@@ -315,6 +345,10 @@ test("cluster commands and writes cannot cross devices or survive departure", as
   await d.locator("#cluster").selectOption("0");
   await d.locator("#mode").selectOption("commands");
   await d.locator("#item").selectOption("0");
+  await d.locator("#arg-0").fill("65536");
+  await d.locator("#send-command").click();
+  await d.locator("#notice[role=alert]").waitFor();
+  assert.deepEqual(await writes(p), []);
   await d.locator("#arg-0").fill("8");
   await d.locator("#send-command").click();
   await p.evaluate(() => (window.mismatch = true));

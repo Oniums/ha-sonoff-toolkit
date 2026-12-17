@@ -65,6 +65,7 @@ class DeviceList extends MembershipElement {
     for (const [id, card] of this.cards) {
       const d = h.devices?.[id];
       if (
+        this.suspended ||
         !transport(d) ||
         d.disabled_by ||
         products.get(model(d)) !== card.localName ||
@@ -77,7 +78,13 @@ class DeviceList extends MembershipElement {
     }
     for (const d of Object.values(h.devices || {})) {
       const tag = products.get(model(d));
-      if (!tag || !transport(d) || d.disabled_by || this.left.has(d.id))
+      if (
+        this.suspended ||
+        !tag ||
+        !transport(d) ||
+        d.disabled_by ||
+        this.left.has(d.id)
+      )
         continue;
       let card = this.cards.get(d.id);
       if (!card) {
@@ -96,9 +103,13 @@ class DeviceList extends MembershipElement {
     );
     const empty = this.shadowRoot.querySelector("p");
     empty.hidden = !!this.cards.size;
-    empty.textContent = chinese(h)
-      ? "添加支持的 ZHA 或 Matter 设备后，卡片会自动出现在这里。"
-      : "Pair a supported ZHA or Matter device to see it here.";
+    empty.textContent = this.suspended
+      ? chinese(h)
+        ? "等待集成连接，请检查集成是否已启用。"
+        : "Waiting for Toolkit for SONOFF. Check that it is enabled."
+      : chinese(h)
+        ? "添加支持的 ZHA 或 Matter 设备后，卡片会自动出现在这里。"
+        : "Pair a supported ZHA or Matter device to see it here.";
     this.visible(
       this.cards.size > 0 || this.hasAttribute("panel") || this._preview,
     );

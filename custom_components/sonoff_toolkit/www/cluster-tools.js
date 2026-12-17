@@ -49,7 +49,12 @@ function commandField(spec, index, t) {
       if (spec.type === "integer" || spec.type === "float") {
         const n =
           spec.type === "integer" ? integer(node.value) : Number(node.value);
-        if (!Number.isFinite(n) || n < spec.valueMin || n > spec.valueMax)
+        if (
+          !node.value.trim() ||
+          !Number.isFinite(n) ||
+          (spec.valueMin != null && n < spec.valueMin) ||
+          (spec.valueMax != null && n > spec.valueMax)
+        )
           throw Error(
             `${spec.name} · ` +
               t("数值超出范围或格式错误。", "Check number and range."),
@@ -66,7 +71,14 @@ async function clusters(m, run) {
   const all = await h.callWS({ type: path, ieee });
   m.assert(run);
   const rows = all.filter(
-    (r) => r.endpoint_id > 0 && ["in", "out"].includes(r.type),
+    (r) =>
+      Number.isInteger(r.endpoint_id) &&
+      r.endpoint_id > 0 &&
+      r.endpoint_id <= 240 &&
+      Number.isInteger(r.id) &&
+      r.id >= 0 &&
+      r.id <= 65535 &&
+      ["in", "out"].includes(r.type),
   );
   if (!rows.length) {
     content.replaceChildren(
@@ -119,13 +131,36 @@ async function clusters(m, run) {
     m.tell("");
     try {
       m.assert(run);
-      const list = await h.callWS({ type: `${path}/${mode.value}`, ...target });
+      const definitions = await h.callWS({
+        type: `${path}/${mode.value}`,
+        ...target,
+      });
+      const list = definitions.filter(
+        (item) =>
+          Number.isInteger(item.id) &&
+          item.id >= 0 &&
+          (commands
+            ? item.id <= 255 && ["server", "client"].includes(item.type)
+            : item.id <= 65535),
+      );
       if (!current()) return;
       if (!list.length) {
         panel.replaceChildren(
           muted(t("此集群没有对应定义。", "No definitions in this cluster.")),
         );
         return;
+      }
+      // Older backends and missing definitions must still allow reading.
+      let writable = [];
+      if (!commands) {
+        const check = await h
+          .callWS({
+            type: "sonoff_toolkit/check_attribute",
+            ...target,
+          })
+          .catch(() => null);
+        if (!current()) return;
+        if (Array.isArray(check?.writable)) writable = check.writable;
       }
       const describe = (a) =>
         `${a.name} · ${hex(a.id)}${commands ? ` · ${a.type}` : ""}`;
@@ -311,6 +346,20 @@ async function clusters(m, run) {
               write.textContent,
               `${message(data)}\n${t("新值", "New value")} · ${JSON.stringify(data.value)}\n${t("写入可能更改设备行为。", "Writing can change device behavior.")}`,
               async () => {
+                const check = await h.callWS({
+                  type: "sonoff_toolkit/check_attribute",
+                  ...target,
+                  attribute: data.attribute,
+                  value: data.value,
+                });
+                m.assert(run);
+                if (!active() || check?.valid !== true)
+                  throw Error(
+                    t(
+                      "未写入。请核对属性是否可写、数据类型和范围，或在 ZHA 中确认设备支持。",
+                      "Nothing written. Check write access, type and range in ZHA.",
+                    ),
+                  );
                 await h.callService(
                   "zha",
                   "set_zigbee_cluster_attribute",
@@ -341,28 +390,35 @@ async function clusters(m, run) {
             ),
             read,
           ),
-          el(
-            "details",
-            "",
-            el("summary", "", t("写入属性", "Write attribute")),
-            el(
-              "div",
-              "stack",
-              muted(
+          !writable.includes(item.id)
+            ? muted(
                 t(
-                  "列表来自 ZHA 定义，部分属性只读或设备不支持。",
-                  "Definitions come from ZHA. Attributes may be read-only or unsupported.",
+                  "只读或不支持在卡片中写入。",
+                  "Read-only or not editable here.",
+                ),
+              )
+            : el(
+                "details",
+                "",
+                el("summary", "", t("写入属性", "Write attribute")),
+                el(
+                  "div",
+                  "stack",
+                  muted(
+                    t(
+                      "列表来自 ZHA 定义，部分属性只读或设备不支持。",
+                      "Definitions come from ZHA. Attributes may be read-only or unsupported.",
+                    ),
+                  ),
+                  el(
+                    "div",
+                    "cols",
+                    field(t("类型", "Type"), format),
+                    field(t("新值", "New value"), value),
+                  ),
+                  el("div", "actions", write),
                 ),
               ),
-              el(
-                "div",
-                "cols",
-                field(t("类型", "Type"), format),
-                field(t("新值", "New value"), value),
-              ),
-              el("div", "actions", write),
-            ),
-          ),
         );
       }
       function filter() {

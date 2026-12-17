@@ -102,7 +102,7 @@ class SensorCard extends DeviceCard {
       !input.checkValidity() ||
       input.disabled ||
       h.connection?.connected === false ||
-      h.entities[e.entity_id]?.device_id !== this.deviceId
+      !this.canControl(e)
     )
       return;
     const job = (this.pending = {});
@@ -155,14 +155,21 @@ class SensorCard extends DeviceCard {
     const binary = contact
       ? by("binary_sensor", "door", "window", "opening", "garage_door")
       : by("binary_sensor", "occupancy", "motion");
-    const events = states
-      .filter((e) => e.entity_id.startsWith("event.") && live(e))
-      .sort((a, b) => b.state.localeCompare(a.state));
+    const buttons = states.filter(
+      (e) =>
+        e.entity_id.startsWith("event.") &&
+        (e.attributes.device_class === "button" ||
+          (!e.attributes.device_class &&
+            h.entities[e.entity_id]?.translation_key === "button")),
+    );
+    const events = buttons
+      .filter((e) => live(e) && Number.isFinite(Date.parse(e.state)))
+      .sort((a, b) => Date.parse(b.state) - Date.parse(a.state));
     const status = this.$(".status"),
       known =
         this.online &&
         (button
-          ? states.some((e) => e.state !== "unavailable")
+          ? buttons.some((e) => e.state !== "unavailable")
           : ["on", "off"].includes(binary?.state));
     const on = binary?.state === "on";
     if (kind === "presence") {
@@ -231,14 +238,17 @@ class SensorCard extends DeviceCard {
         .join(" · ");
     }
 
-    this.delay = byKey(
-      "number",
-      "presence_detection_timeout",
-      "pir_o_to_u_delay",
-      "ultrasonic_o_to_u_delay",
-      "motion_timeout",
-      "occupancy_timeout",
-    );
+    this.delay =
+      !button &&
+      !contact &&
+      byKey(
+        "number",
+        "presence_detection_timeout",
+        "pir_o_to_u_delay",
+        "ultrasonic_o_to_u_delay",
+        "motion_timeout",
+        "occupancy_timeout",
+      );
     const form = this.$("#timeout"),
       e = this.delay;
     form.hidden = !e;

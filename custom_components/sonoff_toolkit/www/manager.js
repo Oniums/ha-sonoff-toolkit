@@ -181,7 +181,7 @@ class Manager extends HTMLElement {
     this.confirm.replaceChildren();
     this.returnFocus?.focus();
   }
-  review(run, label, description, send, remove = false) {
+  review(run, label, description, send, remove = false, allowOffline = false) {
     this.assert(run);
     if (!this.confirm.hidden || this.busy) return;
     const { t } = this;
@@ -235,7 +235,15 @@ class Manager extends HTMLElement {
     this.confirm.append(el("div", "actions", cancel, accept));
     cancel.focus();
     accept.onclick = async () => {
-      if (this.busy || !matches() || this.run !== run || !this.valid()) return;
+      if (
+        this.busy ||
+        !accept.isConnected ||
+        accept.disabled ||
+        !matches() ||
+        this.run !== run ||
+        !this.valid()
+      )
+        return;
       this.busy = true;
       cancel.disabled = accept.disabled = input.disabled = true;
       accept.textContent = t("处理中…", "Working…");
@@ -243,6 +251,10 @@ class Manager extends HTMLElement {
         // Check the registry-to-IEEE mapping again immediately before a radio operation.
         const data = this.ieee ? await this.info(run) : null;
         this.assert(run);
+        if (!allowOffline && data?.available === false)
+          throw Error(
+            t("设备离线，请唤醒后重试。", "Device offline. Wake it and retry."),
+          );
         const result = await send(data);
         if (!this.valid() || this.run !== run) return;
         this.back();
@@ -383,6 +395,7 @@ async function maintenance(m, run) {
             "Removal requested. The card hides when HA confirms removal.",
           );
         },
+        true,
         true,
       ),
     "red",

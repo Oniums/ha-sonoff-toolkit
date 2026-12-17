@@ -11,6 +11,24 @@ from custom_components.sonoff_toolkit.quirks import (
 )
 
 
+def test_partial_setup_releases_only_local_entries(monkeypatch):
+    """An error in the second registration must not poison the next setup."""
+    registry = DeviceRegistry()
+    upstream = replace(ENTRIES[2], source=None)
+    registry.register(upstream)
+    register = DeviceRegistry.register
+
+    def fail_second(self, entry):
+        if entry is ENTRIES[1]:
+            raise ValueError("failed variant")
+        register(self, entry)
+
+    monkeypatch.setattr(DeviceRegistry, "register", fail_second)
+    with pytest.raises(ValueError, match="failed variant"):
+        register_entries(registry)
+    assert list(registry) == [upstream]
+
+
 def test_registration_lifecycle():
     registry = DeviceRegistry()
     assert register_entries(registry) == ENTRIES

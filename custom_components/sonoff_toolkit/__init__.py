@@ -11,8 +11,19 @@ async def async_setup_entry(hass, entry):
     quirks = await async_import_module(hass, f"{__name__}.quirks")
     entries = quirks.register_entries()
     entry.async_on_unload(lambda: quirks.unregister_entries(entries))
+    active = True
 
-    async def refresh_restored_devices(hass):
+    def deactivate() -> None:
+        """Ignore startup jobs already queued when the entry unloads."""
+        nonlocal active
+        active = False
+
+    entry.async_on_unload(deactivate)
+
+    async def refresh_restored_devices(hass) -> None:
+        """A queued startup job can outlive the entry that scheduled it."""
+        if not active:
+            return
         for zha_entry in hass.config_entries.async_entries("zha"):
             if zha_entry.state is not ConfigEntryState.LOADED:
                 continue
