@@ -1,10 +1,12 @@
 # ZHA Quirks Lab
 
+> **非官方集成** · 本项目由 Oniums 独立维护，采用 [Apache 2.0](LICENSE) 许可证开源。维护者不代表 SONOFF，文中的品牌和型号仅用于说明设备兼容性。
+
 [在 Marketplace 安装](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=zha-quirks-lab&category=integration) · [启用集成](https://my.home-assistant.io/redirect/config_flow_start/?domain=zha_quirks_lab) · [使用指南](docs/guide.md) · [English](#english-quick-start)
 
 在 Home Assistant 里配对设备后，**ZHA Quirks Lab** 会在侧栏自动显示设备卡片。点选色块就能调整检测区间，展开报警设置就能选音色、调音量。
 
-这是 Oniums 独立维护的社区实验项目，支持 **11 款 SONOFF 设备**，包含 **5 个自动化蓝图**。
+目前支持 **11 款 SONOFF 设备**，提供 **5 个自动化蓝图**。
 
 <p align="center">
   <img src="docs/snzb06p24-controls.png" alt="SNZB-06P24 的七段检测区间、灵敏度和空间学习入口" width="320" align="top">
@@ -65,7 +67,9 @@
 
 ## English quick start
 
-ZHA Quirks Lab is an independent Home Assistant integration for 11 SONOFF device models. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
+> **Unofficial integration** · Oniums maintains this project independently under the [Apache 2.0 license](LICENSE) and does not speak for SONOFF. Brand and model names identify compatible devices.
+
+ZHA Quirks Lab supports 11 SONOFF device models in Home Assistant. It includes five automation blueprints and custom ZHA quirks for the SNZB-06P24 and SNZB-09P.
 
 1. Set up **ZHA** on **Home Assistant 2026.12.2 or later**. [Install from Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Oniums&repository=zha-quirks-lab&category=integration), restart if prompted, then [enable the integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=zha_quirks_lab).
 2. Refresh your browser and open **ZHA Quirks Lab** in the sidebar. Already paired devices appear automatically. ZHA may briefly reload when applying a quirk for the first time.
