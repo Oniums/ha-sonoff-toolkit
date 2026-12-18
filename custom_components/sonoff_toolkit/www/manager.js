@@ -5,6 +5,7 @@ import { backup } from "./backup.js";
 import { health } from "./health.js";
 import {
   cardKey,
+  catalogId,
   identity,
   physicalId,
   uniqueId,
@@ -53,12 +54,25 @@ class Manager extends HTMLElement {
       el(
         "div",
         "intro",
-        el("h2", "", d.name_by_user || model(d), ` · ${caption}`),
-        el("small", "", d.name_by_user ? `${model(d)} · ` : "", identity(h, d)),
+        el(
+          "h2",
+          "",
+          d.name_by_user ||
+            model(d) ||
+            d.name ||
+            t("未知设备", "Unknown device"),
+          ` · ${caption}`,
+        ),
+        el(
+          "small",
+          "",
+          d.name_by_user && model(d) ? `${model(d)} · ` : "",
+          identity(h, d),
+        ),
       ),
       close,
     );
-    showDeviceImage(header, model(d));
+    if (catalogId(d)) showDeviceImage(header, catalogId(d));
     this.nav = el("nav");
     this.tabs = {
       overview: [t("概览", "Overview"), overview],
@@ -71,7 +85,7 @@ class Manager extends HTMLElement {
         clusters: [t("集群", "Clusters"), clusters],
       });
     this.tabs.firmware = [t("固件", "Firmware"), firmwarePage];
-    if (cardKey(d) === model(d))
+    if (cardKey(d) === catalogId(d))
       this.tabs.backup = [t("备份", "Backup"), backup];
     if (transport(d) !== "mqtt")
       this.tabs.maintenance = [t("维护", "Maintain"), maintenance];
@@ -223,7 +237,7 @@ class Manager extends HTMLElement {
       el(
         "p",
         "banner",
-        `${model(this.device)} · ${identity(this.h, this.device)}\n${this.ieee || this.idAtOpen}`,
+        `${model(this.device) || this.device.name || "Zigbee"} · ${identity(this.h, this.device)}\n${this.ieee || this.idAtOpen}`,
       ),
       el("p", remove ? "warning confirm-text" : "confirm-text", description),
     );
@@ -306,7 +320,7 @@ async function download(m, run, btn) {
     );
     const a = el("a");
     a.href = url;
-    a.download = `${model(m.device)}-${m.tag.slice(1)}-diagnostics.json`;
+    a.download = `${model(m.device) || "device"}-${m.tag.slice(1)}-diagnostics.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     m.tell(

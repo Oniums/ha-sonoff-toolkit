@@ -2,11 +2,15 @@
 
 [安装](../readme-zh.md#首次安装) · [接入与排查](guide.md#接入方式) · [How to use](../README.md#installation)
 
-在 HA 侧栏打开 **Toolkit for SONOFF**，按型号、设备名或地址搜索。要在自己的仪表盘里放一台设备，新增型号和所有 Zigbee2MQTT 设备都选 **SONOFF · 设备实体 / Device entities**。对于已有[专用卡片](../readme-zh.md#专用卡片)的 ZHA 设备，直接搜索型号。
+在 HA 侧栏打开 **Toolkit for SONOFF**，按型号、设备名或地址搜索。要在仪表盘上添加单台设备，搜索 **设备实体 / Device entities**。对于已有[专用卡片](../readme-zh.md#专用卡片)的 ZHA 设备，直接搜索型号。
 
 Open **Toolkit for SONOFF** in the sidebar. For a single device, search for **Device entities** in the dashboard card picker. For one of the [11 dedicated cards](../README.md#dedicated-cards) on ZHA, search by model instead.
 
 ## 目录范围 · Coverage
+
+下表对应默认的 **仅 SONOFF** 范围。查看目录外的设备，请选择 **全部 Zigbee** 或 **其他品牌**。这些[通用卡](guide.md#跨品牌设备)按 HA 暴露的能力显示，不计入目录数量。
+
+This table covers the default **SONOFF only** view. Choose **All Zigbee** or **Other brands** for devices outside the catalog. Their cards use the capabilities exposed by HA and do not count towards the catalog total.
 
 共 16 类、79 个识别条目。下表列的是可匹配的型号，包含地区版和兼容项。能否配对由 ZHA 或 Zigbee2MQTT 决定，控件取决于 HA 提供的实体。型号匹配和界面通过自动化测试，尚未逐款完成实机验证。
 
@@ -65,7 +69,7 @@ MINI-ZB1GSP appears twice and counts once. Extensions require both `zha 2.5.2` a
 
 - 77 个型号取自 Zigbee2MQTT 的 SONOFF 定义，含 69 个主型号和 8 个品牌变体。另收录 eWeLink 的 `SNZB-05` 和 ZHA 的自定义固件标识 `Sonoff / TH03-z`。后两项单独计数，不代表 SONOFF 新增了两款商品。
 - `TH03-z` 只匹配 ZHA，保留通用矢量图。其余 78 项都有[本地产品图](../custom_components/sonoff_toolkit/www/devices/NOTICE.md)。路由器只匹配路由固件对应的设备记录。通用 `ti.router` 不足以确认是 ZBDongle-P。
-- 简称要结合厂商识别，例如 eWeLink 的 `DS01` 对应 SNZB-04。同名的 zbeacon 设备不会出现。HA 只提供通用描述且没有型号时，卡片不会猜测设备。
+- 简称需要结合厂商识别。例如 eWeLink 的 `DS01` 对应 SNZB-04。同名的 zbeacon 设备在跨品牌视图中使用通用卡，不套用 SNZB-04 的图片或设置。
 - The 77 SONOFF catalog entries include 69 primary models and eight variants. The two additional matches are eWeLink SNZB-05 and the custom ZHA firmware identity Sonoff TH03-z. The latter is ZHA-only and uses a generic icon. Router entries require a recognizable device identity.
 
 ## 功能边界 · Controls

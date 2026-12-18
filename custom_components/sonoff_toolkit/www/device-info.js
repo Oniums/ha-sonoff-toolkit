@@ -1,4 +1,5 @@
 import { firmware } from "./readings.js";
+import { endpointName } from "./zigbee.js";
 import {
   el,
   button,
@@ -87,6 +88,32 @@ async function overview(m, run) {
     ]);
   }
   content.append(facts(rows));
+  const endpoints = Object.entries(data?.signature?.endpoints || {}).filter(
+    ([id, ep]) => Number(id) > 0 && Number(id) <= 240 && ep,
+  );
+  if (endpoints.length) {
+    content.append(
+      el(
+        "details",
+        "",
+        el(
+          "summary",
+          "",
+          t("应用端点", "Application endpoints") + " · " + endpoints.length,
+        ),
+        facts(
+          endpoints.map(([id, ep]) => [
+            "EP " + id,
+            endpointName(ep, t) +
+              " · " +
+              hex(ep.profile_id) +
+              " / " +
+              hex(ep.device_type),
+          ]),
+        ),
+      ),
+    );
+  }
   const entities = Object.values(h.entities || {}).filter(
     (e) => e.device_id === d.id && e.platform === transport(d),
   );

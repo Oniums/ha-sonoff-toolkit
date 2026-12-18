@@ -1,4 +1,5 @@
 import { catalogModel, dedicated, generic } from "./catalog.js";
+import { profileFor } from "./zigbee.js";
 const chinese = (h) => /^zh/i.test(h?.language || navigator.language);
 const matter = (d) => d?.identifiers?.some(([domain]) => domain === "matter");
 // Only discovery identifiers produced for physical Z2M devices. Never accept a
@@ -15,7 +16,11 @@ const physicalId = (d) => ieee(d) || mqttAddress(d) || d?.id;
 function model(d) {
   const raw = d?.model?.trim().toUpperCase();
   if (ieee(d) || !matter(d))
-    return catalogModel(d, !ieee(d) && !!mqttAddress(d)) || raw;
+    return (
+      catalogModel(d, !ieee(d) && !!mqttAddress(d)) ||
+      d?.model_id?.trim() ||
+      raw
+    );
   const id = [raw, d?.model_id]
     .join(" ")
     .toUpperCase()
@@ -34,22 +39,61 @@ const transport = (d) =>
     ? "zha"
     : matter(d) && ["SNZT-03P", "SNZT-04P"].includes(model(d))
       ? "matter"
-      : !matter(d) && mqttAddress(d) && catalogModel(d, true)
+      : !matter(d) && mqttAddress(d)
         ? "mqtt"
         : null;
 const connectionName = (d) =>
   ({ zha: "ZHA", mqtt: "Zigbee2MQTT", matter: "Matter" })[transport(d)];
-function cardKey(d) {
+// Never use the display model as proof of a vendor match.
+function catalogId(d) {
   const via = transport(d);
-  if (!via || d.disabled_by) return null;
-  const id = via === "matter" ? model(d) : catalogModel(d, via === "mqtt");
-  if (!id) return null;
-  return via !== "mqtt" && dedicated.has(id) ? id : generic;
+  return !via
+    ? undefined
+    : via === "matter"
+      ? model(d)
+      : catalogModel(d, via === "mqtt");
 }
-const isDevice = (d, product) => !!product && cardKey(d) === product;
+// HA points ZHA devices at their coordinator via via_device_id. This also
+// works for accounts without access to the optional signature snapshot.
+const coordinators = new WeakMap();
+function isCoordinator(h, d) {
+  if (d.active_coordinator || profileFor(h, d)?.coordinator) return true;
+  if (!h?.devices) return false;
+  if (!coordinators.has(h.devices))
+    coordinators.set(
+      h.devices,
+      new Set(
+        Object.values(h.devices)
+          .filter((x) => ieee(x) && x.via_device_id)
+          .map((x) => x.via_device_id),
+      ),
+    );
+  return coordinators.get(h.devices).has(d.id);
+}
+function cardKey(d, h) {
+  const via = transport(d);
+  if (
+    !via ||
+    d.disabled_by ||
+    d.entry_type === "service" ||
+    (via === "zha" && isCoordinator(h, d))
+  )
+    return null;
+  const id = catalogId(d);
+  if (id) return via !== "mqtt" && dedicated.has(id) ? id : generic;
+  // A group, virtual child or bridge must not acquire a physical device card.
+  if (
+    matter(d) ||
+    (via === "zha" &&
+      !/^(?:[a-f0-9]{16}|(?:[a-f0-9]{2}:){7}[a-f0-9]{2})$/i.test(ieee(d)))
+  )
+    return null;
+  return generic;
+}
+const isDevice = (d, product, h) => !!product && cardKey(d, h) === product;
 const candidates = (h, product) =>
   Object.values(h?.devices || {})
-    .filter((d) => isDevice(d, product))
+    .filter((d) => isDevice(d, product, h))
     .sort(
       (a, b) => nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id),
     );
@@ -138,6 +182,7 @@ function unchanged(before, h, id, left) {
   );
 }
 export {
+  catalogId,
   cardKey,
   connectionName,
   physicalId,

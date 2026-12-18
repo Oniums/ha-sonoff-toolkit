@@ -1,5 +1,5 @@
 import { localize } from "./locale.js";
-import { transport } from "./identity.js";
+import { catalogId, transport } from "./identity.js";
 // HA replaces the registry when entity membership changes. Share the index across
 // auto and manual cards, but never combine entities from different platforms.
 const indexes = new WeakMap();
@@ -17,7 +17,9 @@ function deviceEntries(h, d, disabled = false) {
     }
     indexes.set(registry, byDevice);
   }
-  return indexes.get(registry).get(`${platform}:${d.id}:${disabled}`) || [];
+  const entries =
+    indexes.get(registry).get(`${platform}:${d.id}:${disabled}`) || [];
+  return catalogId(d) ? entries : entries.filter((ref) => !ref.hidden_by);
 }
 
 const usable = (v) =>

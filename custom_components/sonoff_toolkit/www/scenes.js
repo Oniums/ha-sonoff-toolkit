@@ -1,5 +1,5 @@
 import {
-  model,
+  catalogId,
   transport,
   uniqueId,
   selectable,
@@ -41,7 +41,7 @@ const recipes = {
 const contact = ["opening", "door", "window", "garage_door"];
 const motion = ["motion", "occupancy"];
 const isButton = (d) =>
-  transport(d) === "zha" && ["SNZB-01P", "SNZB-01M"].includes(model(d));
+  transport(d) === "zha" && ["SNZB-01P", "SNZB-01M"].includes(catalogId(d));
 
 // Use versioned names so updates never silently replace a blueprint behind existing rules.
 async function install(h, key, input, check) {
@@ -85,7 +85,7 @@ function addField(container, title, key, control) {
 }
 async function showScenes(host, { freshId, label }) {
   const { h, device: d, left } = host;
-  const product = model(d),
+  const product = catalogId(d),
     isAlarm = product === "SNZB-09P";
   const lang = (a, b) => host.t(a, b);
   const own = (e) =>
@@ -284,7 +284,7 @@ async function showScenes(host, { freshId, label }) {
             ref?.translation_key === "alarm_active" &&
             ref.platform === "zha" &&
             transport(h.devices[ref.device_id]) === "zha" &&
-            model(h.devices[ref.device_id]) === "SNZB-09P" &&
+            catalogId(h.devices[ref.device_id]) === "SNZB-09P" &&
             (!isAlarm || own(e))
           );
         });

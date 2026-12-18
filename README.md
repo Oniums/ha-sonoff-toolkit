@@ -39,6 +39,14 @@ On your dashboard, choose **Edit → Add card → By card**. Search for **Auto d
 
 [Full instructions on GitHub](https://github.com/Oniums/ha-sonoff-toolkit#dedicated-cards) • [Troubleshooting](https://github.com/Oniums/ha-sonoff-toolkit#troubleshooting-and-recovery)
 
+## Zigbee devices from other brands
+
+Open **Toolkit for SONOFF → Device scope** and choose **All Zigbee** or **Other brands**. **SONOFF only** keeps the original catalog view, including supported Matter devices. The sidebar saves your choice in this browser for your HA account. Each **Auto devices** dashboard card has its own scope.
+
+One card groups the device’s enabled HA entities. A dimmable light can show brightness, a blind can show position, and a metered outlet can show each switch and its power readings. Select an entity to open its HA controls. Inline controls on cross-brand cards are for administrators.
+
+This works with physical ZHA devices and Zigbee2MQTT devices discovered by HA. It does not add vendor-specific handlers or expand the 79-entry catalog. Availability depends on the entities the integration exposes.
+
 ## ZHA binding map
 
 As an administrator, open **Toolkit for SONOFF → Zigbee bindings → Map** to see which switches control which lights. The map shows the last results until you request a new read. Viewing it leaves bindings unchanged.

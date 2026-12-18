@@ -1,19 +1,75 @@
 import { inventory } from "./inventory.js";
 import { MembershipElement, products } from "./shared.js";
 import "./entity-card.js";
-import { chinese, transport, cardKey } from "./identity.js";
+import { chinese, transport, cardKey, catalogId, ieee } from "./identity.js";
+import { requestProfiles } from "./zigbee.js";
+import { localize } from "./locale.js";
 import "./sensor-cards.js";
 import "./snzb09p-card.js";
 import "./snzb06p24-card.js";
 const type = "sonoff-toolkit-devices";
 const gap = 16;
 const rowHeight = 4;
+const scopes = [
+  ["sonoff", "仅 SONOFF", "SONOFF only"],
+  ["all", "全部 Zigbee", "All Zigbee"],
+  ["other", "其他品牌", "Other brands"],
+];
+function scopePicker() {
+  const select = document.createElement("select");
+  select.id = "scope";
+  for (const [key] of scopes) select.append(new Option("", key));
+  return select;
+}
+function labelScope(h, select) {
+  select.setAttribute("aria-label", localize(h, "设备范围", "Device scope"));
+  scopes.forEach(
+    ([, zh, en], index) => (select.options[index].text = localize(h, zh, en)),
+  );
+}
+const validScope = (s) => (scopes.some(([key]) => key === s) ? s : "sonoff");
+const scopeCss =
+  "select#scope{min-height:42px;max-width:100%;padding:8px 14px;border-radius:12px;font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color,#ccd4dc)}";
+
+// A dashboard saves its own choice in the card config. The sidebar uses a
+// per-user browser preference so an opt-in never edits existing dashboards.
+class ScopeEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML =
+      `<style>${scopeCss}label{display:grid;gap:8px}</style><label><span></span></label>`;
+    this.select = scopePicker();
+    this.shadowRoot.querySelector("label").append(this.select);
+    this.select.onchange = () => {
+      this.config = { ...this.config, scope: this.select.value };
+      this.dispatchEvent(
+        new CustomEvent("config-changed", {
+          bubbles: true,
+          composed: true,
+          detail: { config: this.config },
+        }),
+      );
+    };
+  }
+  setConfig(config) {
+    this.config = config;
+    this.select.value = validScope(config.scope);
+  }
+  set hass(h) {
+    labelScope(h, this.select);
+    this.shadowRoot.querySelector("span").textContent =
+      this.select.getAttribute("aria-label");
+  }
+}
 class DeviceList extends MembershipElement {
   cards = new Map();
+  scope = "sonoff";
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = `<style>
  :host{display:block;min-width:0}:host([hidden]),[hidden]{display:none!important}
+ ${scopeCss}
+ .scope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;max-width:var(--limit);margin:0 auto 12px;font-size:14px}
  main{display:grid;gap:${gap}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
  main>*{min-width:0}
  :host([panel]) main{margin:auto;max-width:var(--limit)}
@@ -38,7 +94,62 @@ class DeviceList extends MembershipElement {
     this.observer?.disconnect();
     super.disconnectedCallback();
   }
-  setConfig() {}
+  static getConfigElement() {
+    return document.createElement(type + "-editor");
+  }
+  setConfig(config) {
+    this.scope = validScope(config?.scope);
+    this.render();
+  }
+  updateScope(h) {
+    if (!this.hasAttribute("panel")) return;
+    if (!this.selector) {
+      this.selector = scopePicker();
+      const row = document.createElement("label");
+      row.className = "scope";
+      row.append(document.createElement("span"), this.selector);
+      this.grid.before(row);
+      this.selector.onchange = () => {
+        this.scope = this.selector.value;
+        if (this.storageKey)
+          try {
+            localStorage.setItem(this.storageKey, this.scope);
+          } catch {
+            /* Private browser storage can be disabled. */
+          }
+        this.inventory?.reset();
+        this.render();
+      };
+    }
+    const key = h.user?.id ? "sonoff-toolkit:scope:" + h.user.id : null;
+    if (key !== this.storageKey) {
+      this.storageKey = key;
+      this.scope = "sonoff";
+      if (key)
+        try {
+          this.scope = validScope(localStorage.getItem(key));
+        } catch {
+          /* Keep the original scope. */
+        }
+    }
+    labelScope(h, this.selector);
+    this.selector.value = this.scope;
+    this.selector.previousElementSibling.textContent =
+      this.selector.getAttribute("aria-label");
+  }
+  accepts(d) {
+    if (!d || this.left.has(d.id) || this.suspended || !cardKey(d, this._hass))
+      return false;
+    if (this.scope === "sonoff") return !!catalogId(d);
+    return (
+      transport(d) !== "matter" &&
+      (this.scope === "all" ||
+        (!catalogId(d) &&
+          !["SONOFF", "ITEAD", "EWELINK"].includes(
+            d.manufacturer?.trim().toUpperCase(),
+          )))
+    );
+  }
   getCardSize() {
     return Math.max(
       1,
@@ -52,11 +163,20 @@ class DeviceList extends MembershipElement {
     this._preview = value;
     this.render();
   }
+  get preview() {
+    return this._preview;
+  }
   set hass(hass) {
     const prev = this._hass;
     this._hass = hass;
     this.connectFeed();
-    if (prev?.devices !== hass.devices || prev?.language !== hass.language)
+    if (
+      prev?.devices !== hass.devices ||
+      prev?.language !== hass.language ||
+      prev?.user !== hass.user ||
+      prev?.connection !== hass.connection ||
+      this.online !== (hass.connection?.connected !== false)
+    )
       this.render();
     else {
       for (const card of this.cards.values()) card.hass = hass;
@@ -66,31 +186,28 @@ class DeviceList extends MembershipElement {
   render() {
     const h = this._hass;
     if (!h) return;
+    this.online = h.connection?.connected !== false;
+    this.updateScope(h);
+    if (
+      this.scope !== "sonoff" &&
+      Object.values(h.devices || {}).some(
+        (d) => ieee(d) && !catalogId(d) && this.accepts(d),
+      )
+    )
+      requestProfiles(this);
     // Preserve in-progress forms and learning timers when an unrelated device changes.
     for (const [id, card] of this.cards) {
       const d = h.devices?.[id];
-      if (
-        this.suspended ||
-        !transport(d) ||
-        d.disabled_by ||
-        products.get(cardKey(d)) !== card.localName ||
-        this.left.has(id)
-      ) {
+      if (!this.accepts(d) || products.get(cardKey(d, h)) !== card.localName) {
         this.observer?.unobserve(card);
         card.remove();
         this.cards.delete(id);
       }
     }
     for (const d of Object.values(h.devices || {})) {
-      const tag = products.get(cardKey(d));
-      if (
-        this.suspended ||
-        !tag ||
-        !transport(d) ||
-        d.disabled_by ||
-        this.left.has(d.id)
-      )
-        continue;
+      if (!this.accepts(d)) continue;
+      const tag = products.get(cardKey(d, h));
+      if (!tag) continue;
       let card = this.cards.get(d.id);
       if (!card) {
         card = document.createElement(tag);
@@ -116,9 +233,15 @@ class DeviceList extends MembershipElement {
       ? chinese(h)
         ? "等待集成连接，请检查集成是否已启用。"
         : "Waiting for Toolkit for SONOFF. Check that it is enabled."
-      : chinese(h)
-        ? "添加支持的 ZHA、Zigbee2MQTT 或 Matter 设备后，卡片会自动出现在这里。"
-        : "Pair a supported ZHA, Zigbee2MQTT or Matter device to see it here.";
+      : this.scope !== "sonoff"
+        ? localize(
+            h,
+            "此范围内没有匹配的 Zigbee 设备。",
+            "No Zigbee devices in this scope.",
+          )
+        : chinese(h)
+          ? "添加支持的 ZHA、Zigbee2MQTT 或 Matter 设备后，卡片会自动出现在这里。"
+          : "Pair a supported ZHA, Zigbee2MQTT or Matter device to see it here.";
     this.visible(
       this.cards.size > 0 || this.hasAttribute("panel") || this._preview,
     );
@@ -143,6 +266,7 @@ class ToolkitPanel extends HTMLElement {
   }
 }
 if (!customElements.get(type)) {
+  customElements.define(type + "-editor", ScopeEditor);
   customElements.define(type, DeviceList);
   customElements.define("sonoff-toolkit-panel", ToolkitPanel);
   (window.customCards ??= []).push({

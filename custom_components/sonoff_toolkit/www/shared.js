@@ -1,7 +1,11 @@
 import { showDeviceImage } from "./device-image.js";
+import { generic } from "./catalog.js";
+import { requestProfiles } from "./zigbee.js";
 import { localize } from "./locale.js";
 import {
   chinese,
+  catalogId,
+  ieee,
   candidates,
   deviceLabel,
   isDevice,
@@ -230,7 +234,7 @@ class DeviceCard extends MembershipElement {
       !this.suspended &&
       !this.left.has(this.deviceId) &&
       h?.connection?.connected !== false &&
-      isDevice(h?.devices?.[this.deviceId], this.constructor.product) &&
+      isDevice(h?.devices?.[this.deviceId], this.constructor.product, h) &&
       ref &&
       !ref.disabled_by &&
       ref.device_id === this.deviceId &&
@@ -257,7 +261,7 @@ class DeviceCard extends MembershipElement {
       h?.user?.is_admin &&
       h.connection?.connected !== false &&
       !this.left.has(this.deviceId) &&
-      isDevice(h.devices?.[this.deviceId], this.constructor.product)
+      isDevice(h.devices?.[this.deviceId], this.constructor.product, h)
     );
   }
   static getConfigElement() {
@@ -284,7 +288,7 @@ class DeviceCard extends MembershipElement {
     const d = h.devices?.[this.deviceId];
     const active =
       !this.suspended &&
-      isDevice(d, this.constructor.product) &&
+      isDevice(d, this.constructor.product, h) &&
       !this.left.has(this.deviceId);
     const address = active ? physicalId(d) : null;
     if (
@@ -355,7 +359,9 @@ class DeviceEditor extends MembershipElement {
     if (
       prev?.devices !== h.devices ||
       prev?.areas !== h.areas ||
-      prev?.language !== h.language
+      prev?.language !== h.language ||
+      prev?.user !== h.user ||
+      prev?.connection !== h.connection
     )
       this.render();
   }
@@ -366,6 +372,11 @@ class DeviceEditor extends MembershipElement {
     const list = candidates(h, this.constructor.product).filter(
       (d) => !this.left.has(d.id),
     );
+    if (
+      this.constructor.product === generic &&
+      list.some((d) => ieee(d) && !catalogId(d))
+    )
+      requestProfiles(this);
     this.shadowRoot.querySelector("span").textContent = zh ? "设备" : "Device";
     const blank = list.length
       ? zh

@@ -2,10 +2,13 @@ import { catalog, generic, quickControl } from "./catalog.js";
 import "./bindings.js";
 import { localize } from "./locale.js";
 import { diagnosis } from "./diagnostics.js";
+import { ordinaryOutput } from "./controls.js";
+import { describe } from "./zigbee.js";
+import { deviceEntries } from "./readings.js";
 import { showScenes, isButton } from "./scenes.js";
 import {
   cardKey,
-  model,
+  catalogId,
   deviceLabel,
   ieee,
   uniqueId,
@@ -107,7 +110,7 @@ class Links extends HTMLElement {
     if (reset) {
       this.open(null);
       this.$("#binding").hidden = !ieee(d);
-      this.$("#scenes").hidden = !d || cardKey(d) !== model(d);
+      this.$("#scenes").hidden = !d || cardKey(d) !== catalogId(d);
       this.$("#scenes span").textContent = isButton(d)
         ? this.t("按键配置", "Buttons")
         : this.t("推荐场景", "Scenes");
@@ -204,7 +207,7 @@ class Links extends HTMLElement {
   async binding() {
     const run = this.run;
     this.box.innerHTML = `<sonoff-toolkit-bindings></sonoff-toolkit-bindings>
- <b>${this.t("配置直绑","Manage direct binding")}</b>
+ <b>${this.t("配置直绑", "Manage direct binding")}</b>
  <small>${this.t("Zigbee 直绑由设备执行。仅列出 ZHA 返回的兼容目标，排除协调器。", "Direct Zigbee control. Only compatible targets are shown. The coordinator is excluded.")}</small>
  <fieldset><label>${this.t("控制设备", "Source")}<select id="source"></select></label>
  <label>${this.t("被控设备", "Target")}<select id="target"></select></label>
@@ -360,6 +363,7 @@ class Links extends HTMLElement {
       alias = this.$("#alias");
     const own = (e) =>
       h.entities[e.entity_id]?.device_id === id &&
+      !h.entities[e.entity_id].hidden_by &&
       h.entities[e.entity_id].platform === transport(this.device);
     const states = Object.values(h.states).filter(
       (e) =>
@@ -381,13 +385,21 @@ class Links extends HTMLElement {
     );
     const siren = targets.find(
       (e) =>
-        own(e) && h.entities[e.entity_id].translation_key === "alarm_active",
+        catalogId(this.device) === "SNZB-09P" &&
+        own(e) &&
+        h.entities[e.entity_id].translation_key === "alarm_active",
     );
-    const group = catalog.get(model(this.device))?.group;
+    const group = catalog.get(catalogId(this.device))?.group;
+    const profile =
+      !group && describe(h, this.device, deviceEntries(h, this.device));
     const incoming = siren
       ? [siren]
       : targets.filter(
-          (e) => own(e) && quickControl(group, h.entities[e.entity_id]),
+          (e) =>
+            own(e) &&
+            (group
+              ? quickControl(group, h.entities[e.entity_id])
+              : ordinaryOutput(h.entities[e.entity_id], e, profile)),
         );
     if (
       cardKey(this.device) === generic &&

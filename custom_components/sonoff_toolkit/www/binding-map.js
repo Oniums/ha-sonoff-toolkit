@@ -1,7 +1,7 @@
 // Read-only view of the same filtered ZDO records as the binding list.
 // No network requests, compatible-target guesses or neighbor-table edges.
 import { catalog } from "./catalog.js";
-import { ieee, model, uniqueId } from "./identity.js";
+import { ieee, catalogId, uniqueId } from "./identity.js";
 import { button, el, hex } from "./management-ui.js";
 
 const membership = "member";
@@ -89,7 +89,7 @@ function project(view, rows) {
       sub: suffix,
       full: view.name(id),
       kind: !z ? "unknown" : coordinator ? "coordinator" : "device",
-      photo: d && catalog.get(model(d))?.photo,
+      photo: d && catalog.get(catalogId(d))?.photo,
       anchor: id === view.focusId,
     });
   }

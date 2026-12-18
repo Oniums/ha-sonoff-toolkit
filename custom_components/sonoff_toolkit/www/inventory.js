@@ -3,7 +3,14 @@ import { updateBindings } from "./bindings.js";
 import { updateCenter } from "./firmware.js";
 // Sidebar inventory. Reuse the existing cards so filtering never discards drafts.
 import { catalog, families } from "./catalog.js";
-import { model, physicalId, connectionName, deviceLabel } from "./identity.js";
+import {
+  model,
+  physicalId,
+  connectionName,
+  deviceLabel,
+  catalogId,
+} from "./identity.js";
+import { groups } from "./zigbee.js";
 import { deviceEntries } from "./readings.js";
 
 const categories = [
@@ -46,7 +53,13 @@ export function summarize(h, d) {
     .map((e) => h.states[e.entity_id]);
   const online =
     h.connection?.connected !== false &&
-    values.some((e) => e && !["unavailable", "unknown", ""].includes(e.state));
+    // An event timestamp can survive a long disconnect.
+    values.some(
+      (e) =>
+        e &&
+        !e.entity_id?.startsWith("event.") &&
+        !["unavailable", "unknown", ""].includes(e.state),
+    );
   const offline =
     h.connection?.connected !== false &&
     values.length > 0 &&
@@ -157,10 +170,6 @@ export function inventory(list) {
       room.setAttribute("aria-label", t("区域", "Area"));
       category.setAttribute("aria-label", t("类型", "Type"));
       get("#reset").textContent = t("重置", "Reset");
-      options(category, [
-        ["", t("所有类型", "All types")],
-        ...families.map(([k, a, b]) => [k, t(a, b)]),
-      ]);
     }
     const areas = new Map(),
       rows = [];
@@ -170,12 +179,14 @@ export function inventory(list) {
         pinned = pins.has(id),
         data = summarize(h, d);
       areas.set(area, h.areas?.[area]?.name || t("未分配", "Unassigned"));
-      const group = catalog.get(model(d))?.group;
+      const group = catalog.get(catalogId(d))?.group || card.group;
       const query = [
         deviceLabel(h, d),
         model(d),
         d.model,
         d.model_id,
+        d.manufacturer,
+        ...(groups[group] || []),
         physicalId(d),
         connectionName(d),
         areas.get(area),
@@ -223,6 +234,16 @@ export function inventory(list) {
         .join(" · ");
       note.hidden = !note.textContent;
     }
+    const kinds = new Map(families.map(([k, a, b]) => [k, t(a, b)]));
+    for (const { group } of rows)
+      if (groups[group] && !kinds.has(group))
+        kinds.set(group, t(...groups[group]));
+    options(category, [
+      ["", t("所有类型", "All types")],
+      ...[...kinds].filter(
+        ([k]) => list.scope === "sonoff" || rows.some((r) => r.group === k),
+      ),
+    ]);
     options(room, [["", t("所有区域", "All areas")], ...areas]);
     const term = search.value.trim().toLowerCase().replaceAll(":", "");
     let shown = 0;
@@ -260,5 +281,6 @@ export function inventory(list) {
     reset();
     update();
   };
+  update.reset = reset;
   return update;
 }

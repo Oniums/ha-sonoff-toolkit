@@ -19,6 +19,13 @@
 - 在 `renderDevice(active)` 中更新控件。实体必须属于选定的 `device_id`，不得按名称或位置猜测。预览、失联、设备移除及操作中断时禁止发出新指令，断开连接时取消倒计时并清理监听。
 - 在 `tests/layout-card.cjs` 增加型号示例，检查中英文、单列和多列、展开后的高度变化、长名称和固件缺失。用 `tests/devices-card.cjs` 或 `tests/scenes-card.cjs` 检查同型号区分、退网恢复和命令目标。型号特有操作另写浏览器测试。
 
+## 跨品牌设备
+
+1. [identity.js](../custom_components/sonoff_toolkit/www/identity.js) 分开判断来源和目录匹配。只有 `catalogId` 命中才可使用目录图片、专用场景和型号逻辑。Zigbee2MQTT 识别物理设备的发现标识，实体必须同时匹配 HA 设备 ID 和平台。
+2. [zigbee.js](../custom_components/sonoff_toolkit/www/zigbee.js) 按应用端点的 Profile ID、Device ID 和簇方向分类。基线是 CSA Device Type Library 23-02016 Rev. 2 表 3 的 55 个类型，另有 zigpy 的 Mini Split、13 个 ZLL 类型。Green Power 代理端点不生成独立卡。新增类型时同步 [浏览器用例](../tests/zigbee-card.cjs)。
+3. 管理员选择跨品牌范围或单卡时共享 HA 的 `zha/devices` 缓存快照。先核对设备 ID 和 IEEE，缺失或读取失败时按可见实体显示。打开设备管理后才能主动读取属性或绑定表。Z2M 只用 HA 的实体和触发器。
+4. [controls.js](../custom_components/sonoff_toolkit/www/controls.js) 从实体能力生成控件并在提交时重新校验。不要从端点类型拼接服务，也不要为未知状态填入默认值。显式区分开关输出与控制器、调光与开关灯、窗帘与车库门。测试使用合成的 HA 数据，不能替代实机验收。
+
 ## Verification and provenance
 
 The automated tests exercise device matching, firmware-dependent presets, alarm commands and reports, battery behavior, registration ownership and the decision to reload ZHA. The README links to screenshots in the user guide showing controls from v0.6.1 connected to real Home Assistant entities. The screenshots omit device identifiers and household state. Verify commands, automation execution, entity migration and radio behavior separately on the intended hardware.
