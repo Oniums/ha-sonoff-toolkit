@@ -1,3 +1,4 @@
+import { awaitResponse } from "./zigbee.js";
 import { messages } from "./locale.js";
 // SNZB-06P24 spatial learning card bundled with Toolkit for SONOFF.
 import { DeviceCard, register } from "./shared.js";
@@ -484,12 +485,14 @@ const product = "SNZB-06P24";
       this.error = "";
       this.render();
       try {
-        await this._hass.callService(id.split(".")[0], service, {
-          entity_id: id,
-          ...data,
-        });
+        await awaitResponse(
+          this._hass.callService(id.split(".")[0], service, {
+            entity_id: id,
+            ...data,
+          }),
+        );
         if (this.pending === job) this.drafts.delete(key);
-      } catch {
+      } catch (err) {
         if (this.pending !== job) return;
         if (key === "spatial_learning") {
           this.stopWaiting();
@@ -500,7 +503,8 @@ const product = "SNZB-06P24";
             return;
           this.view = "main";
         }
-        this.error = this.t.error;
+        this.error =
+          err?.name === "TimeoutError" ? this.unconfirmed : this.t.error;
       } finally {
         if (this.pending === job) {
           this.pending = null;

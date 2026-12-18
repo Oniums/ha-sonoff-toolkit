@@ -26,6 +26,21 @@
 3. 管理员选择跨品牌范围或单卡时共享 HA 的 `zha/devices` 缓存快照。先核对设备 ID 和 IEEE，缺失或读取失败时按可见实体显示。打开设备管理后才能主动读取属性或绑定表。Z2M 只用 HA 的实体和触发器。
 4. [controls.js](../custom_components/sonoff_toolkit/www/controls.js) 从实体能力生成控件并在提交时重新校验。不要从端点类型拼接服务，也不要为未知状态填入默认值。显式区分开关输出与控制器、调光与开关灯、窗帘与车库门。测试使用合成的 HA 数据，不能替代实机验收。
 
+### 跨品牌设备图片
+
+[图片加载器](../custom_components/sonoff_toolkit/www/device-image.js) 只负责显示。目录内型号沿用随包图片。用户开启在线图片后，其他品牌才按需加载本地索引。Zigbee2MQTT 使用 [HA 发现消息](https://github.com/Koenkk/zigbee2mqtt/blob/master/lib/extension/homeassistant.ts) 中的厂商和 `model_id`，ZHA 使用厂商与上报型号，也识别明确的商品型号。键冲突、需要更多指纹字段或缺少原图时保留图标。匹配结果不得作为功能、权限或型号适配的依据。
+
+[生成脚本](../scripts/build-picture-index.cjs) 从 [Zigbee2MQTT 设备定义](https://github.com/Koenkk/zigbee-herdsman-converters) 提取型号、别名和指纹，按[上游命名规则](https://github.com/Koenkk/zigbee2mqtt.io/blob/96a293d11d1f276c54a7b744d57635f6fd877011/docgen/utils.ts) 核对固定版本的图片清单。索引带有数据源的 MIT 许可。图片由用户浏览器直接向 GitHub 请求，许可证见[图库说明](../custom_components/sonoff_toolkit/www/devices/NOTICE.md)。
+
+在仓库根目录运行以下命令重建索引。依赖和图片清单保存在临时目录，只有生成的 `www/picture-index.js` 写回集成。更新快照时同步修改生成脚本和清单命令中的版本，并运行卡片测试。
+
+```sh
+tmp=$(mktemp -d)
+npm install --prefix "$tmp" --no-save --ignore-scripts zigbee-herdsman-converters@26.139.0
+gh api 'repos/Koenkk/zigbee2mqtt.io/git/trees/96a293d11d1f276c54a7b744d57635f6fd877011?recursive=1' > "$tmp/tree.json"
+NODE_PATH="$tmp/node_modules" node scripts/build-picture-index.cjs "$tmp/tree.json"
+```
+
 ## Verification and provenance
 
 The automated tests exercise device matching, firmware-dependent presets, alarm commands and reports, battery behavior, registration ownership and the decision to reload ZHA. The README links to screenshots in the user guide showing controls from v0.6.1 connected to real Home Assistant entities. The screenshots omit device identifiers and household state. Verify commands, automation execution, entity migration and radio behavior separately on the intended hardware.
@@ -69,17 +84,22 @@ python tests/validate_lifecycle.py
 python tests/validate_blueprints.py
 python tests/validate_buttons.py
 python tests/validate_management.py
+python tests/validate_removal.py
 python tests/validate_package.py
 git diff --check
 ```
 
 ### Reading ZHA bindings
 
-The admin-only `sonoff_toolkit/bindings` WebSocket command returns in-memory snapshots without an IEEE argument. With an IEEE it reads that source via `Mgmt_Bind_req`, validates each page and replaces only complete tables. A failed retry keeps the last complete rows and timestamp. A coordinator cannot be queried as a source. Reloading Toolkit clears the cache and replacing a ZHA device invalidates its snapshot.
+The admin-only `sonoff_toolkit/bindings` WebSocket command returns in-memory snapshots without an IEEE argument. With an IEEE it reads that source via `Mgmt_Bind_req`, validates each page and replaces only complete tables. Temporary unavailability preserves the last complete rows and timestamp. A confirmed leave invalidates the source snapshot and any read in flight, even if ZHA reuses the same object on rejoin. Records on other sources remain intact. A coordinator cannot be queried as a source. Reloading Toolkit clears the cache and replacing a ZHA device invalidates its snapshot.
 
 The card and sidebar use the same [viewer](../custom_components/sonoff_toolkit/www/bindings.js). Incoming routes are derived from actual source records and currently known ZHA group members. The compatibility query is only for the bind/unbind form. The browser sequences confirmed network reads, skips offline devices and stops scheduling work on close. [Table tests](../tests/test_bindings.py) use Zigpy wire types. [Card tests](../tests/devices-card.cjs) cover direction filters, group members, incomplete coverage, cancellation and administrator access.
 
 ### Release checks
+
+The [removal rehearsal](../tests/validate_removal.py) runs real HA registries and the ZHA removal service with a synthetic controller. It holds an entity callback open past the service reply, simulates a missed leave acknowledgement and checks old automation references after rejoining. The corresponding [browser tests](../tests/management-card.cjs) cover changes between preview and confirmation, pending cleanup, failed queries and read-only retries. HA can reuse both the ID and creation time on rejoin. For this case, check the remove/create events and the current ZHA mapping together. A clean registry alone says nothing about a physical reset or peer binding tables.
+
+Keep the published sensor-light source URL at `light-v1.yaml` for HA re-imports. The card saves the revised template under `sonoff_toolkit/light-v2.yaml` in HA to avoid overwriting user-edited copies or silently reusing old logic. The [blueprint checks](../tests/validate_blueprints.py) run the enabled automation with delayed service replies. Preserve the HA command context in the successful light fixture and test unrelated state changes without it.
 
 The [button dispatch check](../tests/validate_buttons.py) also needs Node.js 22. It loads the shipped JavaScript compiler and the pinned ZHA trigger maps, enables both remote automations and checks each action target against synthetic events. The original press blueprint still accepts single-action rules.
 

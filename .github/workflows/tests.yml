@@ -21,6 +21,7 @@ jobs:
       - run: python tests/validate_install.py
       - run: python tests/validate_lifecycle.py
       - run: python tests/validate_management.py
+      - run: python tests/validate_removal.py
       - run: python tests/validate_blueprints.py
       - uses: actions/setup-node@v4
         with:

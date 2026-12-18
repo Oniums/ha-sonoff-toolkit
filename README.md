@@ -43,6 +43,8 @@ On your dashboard, choose **Edit → Add card → By card**. Search for **Auto d
 
 Open **Toolkit for SONOFF → Device scope** and choose **All Zigbee** or **Other brands**. **SONOFF only** keeps the original catalog view, including supported Matter devices. The sidebar saves your choice in this browser for your HA account. Each **Auto devices** dashboard card has its own scope.
 
+Turn on **Load pictures for other brands** to show device photos. This setting is off by default. Toolkit matches the manufacturer and model locally. For a match, your browser loads the picture from [Zigbee2MQTT on GitHub](https://github.com/Koenkk/zigbee2mqtt.io/tree/96a293d11d1f276c54a7b744d57635f6fd877011/public/images/devices). GitHub sees your IP address and the requested model. The device type icon stays visible if the match is uncertain or the image fails to load.
+
 One card groups the device’s enabled HA entities. A dimmable light can show brightness, a blind can show position, and a metered outlet can show each switch and its power readings. Select an entity to open its HA controls. Inline controls on cross-brand cards are for administrators.
 
 This works with physical ZHA devices and Zigbee2MQTT devices discovered by HA. It does not add vendor-specific handlers or expand the 79-entry catalog. Availability depends on the entities the integration exposes.
@@ -115,6 +117,8 @@ For **spatial learning**, keep appliances that cause false detections running, l
 
 Administrators can choose from **5 blueprints** for button actions, sensor lighting, left-open alerts, siren alerts and low battery notifications.
 
+**Sensor light** only turns a light off if HA can match the light’s on-state to this rule’s command. If that confirmation is missing, the light stays on. A manual off/on cycle or a sensor or lamp outage cancels the pending shutoff. New rules use `sonoff_toolkit/light-v2.yaml`. Existing rules keep their imported copy. To switch, disable the old rule and recreate it once from **Scenes**.
+
 - Open **Buttons** on the SNZB-01M to assign single, double, triple and long presses for each of four buttons. The SNZB-01P usually offers single, double and long presses. Only gestures reported by ZHA are available. Select **Review buttons → Save and enable** to create one automation for all filled rows. You can edit recognized Toolkit rules or fill empty rows from another device of the same model.
 - On a contact sensor, choose **Scenes → Left open**. Set the delay to 300 seconds, review and save. Home Assistant will notify you if the door stays open for five minutes.
 - Use **Automation** for custom rules and execution traces, or **Binding** for direct control between compatible ZHA devices. If a save times out, check **Settings → Automations & scenes** before retrying.
@@ -122,6 +126,10 @@ Administrators can choose from **5 blueprints** for button actions, sensor light
 **Test runs a real action.** Without an arming helper, a siren alert can sound on every matching transition. Check the target, volume and duration first.
 
 ## Device management
+
+ZHA switches with separate channel devices show the outputs together on the parent card. Each control targets its own HA entity.
+
+**Maintain → Remove device** shows linked entities, child devices and automations found by HA. If the device or its links change before confirmation, review the list again. After removal, Toolkit checks ZHA and the HA registries separately. **Check again** only reads the records. HA cleanup cannot confirm a physical factory reset. Automations remain and can run again after re-pairing. Removing a dashboard card leaves the device paired.
 
 Open **⋮** as an administrator. On ZHA, check activity, RSSI, LQI, network topology and signal history. To read a model directly on the SNZB-06P24, choose **Clusters → Endpoint 1 → Basic (0x0000, in) → model (0x0005) → Read attribute**. Read back any value you write to confirm the device applied it.
 

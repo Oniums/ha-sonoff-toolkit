@@ -1,10 +1,13 @@
+import { awaitResponse } from "./zigbee.js";
 import {
   catalogId,
+  ownerDevice,
   transport,
   uniqueId,
   selectable,
   unchanged,
 } from "./identity.js";
+import { automationTarget } from "./controls.js";
 import { showButtons, buttonInputs } from "./buttons.js";
 const recipes = {
   light: [
@@ -46,12 +49,16 @@ const isButton = (d) =>
 // Use versioned names so updates never silently replace a blueprint behind existing rules.
 async function install(h, key, input, check) {
   const file = key + "-v1.yaml",
-    path = "sonoff_toolkit/" + file;
+    // Keep the original source URL so existing HA installations can re-import
+    // it. New rules use a fresh local path and never overwrite edited copies.
+    path = "sonoff_toolkit/" + (key === "light" ? "light-v2.yaml" : file);
   const source_url =
     "https://github.com/Oniums/ha-sonoff-toolkit/blob/main/custom_components/sonoff_toolkit/www/blueprints/" +
     file;
   const domain = "automation";
-  const list = await h.callWS({ type: "blueprint/list", domain });
+  const list = await awaitResponse(
+    h.callWS({ type: "blueprint/list", domain }),
+  );
   if (Object.hasOwn(list, path)) {
     if (list[path]?.metadata?.source_url !== source_url)
       throw Error(`Blueprint name conflict · ${path}`);
@@ -63,17 +70,21 @@ async function install(h, key, input, check) {
     const yaml = await response.text();
     if (!yaml.startsWith("blueprint:")) throw Error("Invalid blueprint");
     check();
-    await h.callWS({
-      type: "blueprint/save",
-      domain,
-      path,
-      yaml,
-      source_url,
-      allow_override: false,
-    });
+    await awaitResponse(
+      h.callWS({
+        type: "blueprint/save",
+        domain,
+        path,
+        yaml,
+        source_url,
+        allow_override: false,
+      }),
+    );
   }
   check();
-  await h.callWS({ type: "blueprint/substitute", domain, path, input });
+  await awaitResponse(
+    h.callWS({ type: "blueprint/substitute", domain, path, input }),
+  );
   return { path, input };
 }
 function addField(container, title, key, control) {
@@ -205,12 +216,8 @@ async function showScenes(host, { freshId, label }) {
       const targets = entityList
         .filter(
           (e) =>
-            /^(light|switch|fan|scene|script)\./.test(e.entity_id) &&
-            !h.entities[e.entity_id]?.entity_category &&
-            h.entities[e.entity_id]?.device_id !== d.id &&
-            !/^zone_\d+_enable$|^alarm_/.test(
-              h.entities[e.entity_id]?.translation_key,
-            ),
+            ownerDevice(h, h.entities[e.entity_id]?.device_id)?.id !== d.id &&
+            automationTarget(h, e.entity_id, left, "press"),
         )
         .map((e) => [e.entity_id, label(h, e)]);
       try {
@@ -246,7 +253,11 @@ async function showScenes(host, { freshId, label }) {
         entity(
           "lamp",
           lang("控制灯具", "Light"),
-          entityList.filter((e) => e.entity_id.startsWith("light.")),
+          entityList.filter(
+            (e) =>
+              e.entity_id.startsWith("light.") &&
+              automationTarget(h, e.entity_id, left),
+          ),
         );
         number("seconds", lang("关灯延时（秒）", "Off delay (s)"), 30, 3600);
         const availableLux = entityList.filter(
@@ -277,17 +288,11 @@ async function showScenes(host, { freshId, label }) {
         }
       }
       if (key === "alarm") {
-        const sirens = entityList.filter((e) => {
-          const ref = h.entities[e.entity_id];
-          return (
-            e.entity_id.startsWith("switch.") &&
-            ref?.translation_key === "alarm_active" &&
-            ref.platform === "zha" &&
-            transport(h.devices[ref.device_id]) === "zha" &&
-            catalogId(h.devices[ref.device_id]) === "SNZB-09P" &&
-            (!isAlarm || own(e))
-          );
-        });
+        const sirens = entityList.filter(
+          (e) =>
+            automationTarget(h, e.entity_id, left, "alarm") &&
+            (!isAlarm || own(e)),
+        );
         entity("siren", lang("09P 报警开关", "09P siren switch"), sirens);
         const guards = entityList.filter((e) =>
           e.entity_id.startsWith("input_boolean."),
@@ -376,7 +381,11 @@ async function showScenes(host, { freshId, label }) {
             lang("设备或连接已变化。", "Device or connection changed."),
           );
         for (const id of selected) {
-          if (!unchanged(h, host.h, id, host.left))
+          const output = pad || id === input.siren || id === input.lamp;
+          if (
+            !unchanged(h, host.h, id, host.left) ||
+            (output && !automationTarget(host.h, id, host.left, key))
+          )
             throw Error(
               lang(
                 "实体已变化，请重新选择。",
@@ -412,9 +421,11 @@ async function showScenes(host, { freshId, label }) {
           if (pad?.current && !picks.length) {
             await pad.verify(picks);
             check();
-            await host.h.callApi(
-              "DELETE",
-              "config/automation/config/" + pad.current.key,
+            await awaitResponse(
+              host.h.callApi(
+                "DELETE",
+                "config/automation/config/" + pad.current.key,
+              ),
             );
             if (!host.valid(run)) return;
             run.close?.();

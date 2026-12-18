@@ -244,3 +244,50 @@ test("SNZB-06P24 settings, seven zones and device-driven learning", async functi
   assert.equal((await calls()).length, 6);
   assert.deepEqual(errors, []);
 });
+
+test("lost zone and learning replies unlock controls without automatic retransmission", async (t) => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN || undefined,
+    chromiumSandbox: process.env.CHROME_SANDBOX === "1",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(3000);
+  await page.clock.install();
+  await loadCards(page, "snzb06p24-card.js");
+  await page.evaluate(setup);
+  await page.evaluate(() => {
+    window.replies = [];
+    update(
+      {},
+      {
+        connection: { connected: true },
+        callService: (...args) => {
+          calls.push(args);
+          return new Promise((resolve) => replies.push(resolve));
+        },
+      },
+    );
+  });
+  await page.locator("#zone_0_enable").click();
+  await page.clock.fastForward(16000);
+  assert.equal(await page.locator(".zone:disabled").count(), 0);
+  assert.match(await page.evaluate(() => card.error), /未确认|超时/);
+  await page.locator("#open").click();
+  await page.locator("#begin").click();
+  await page.clock.fastForward(5100);
+  await page.evaluate(() => replies[0]());
+  assert.equal(
+    await page.evaluate(() => card.pending?.key),
+    "spatial_learning",
+  );
+  await page.clock.fastForward(16000);
+  assert.equal(await page.locator(".zone:disabled").count(), 0);
+  assert.ok(await page.locator("#open").isEnabled());
+  assert.match(
+    await page.evaluate(() => card.error),
+    /未收到学习状态|未确认|超时/,
+  );
+  await page.evaluate(() => replies[1]());
+  assert.equal(await page.evaluate(() => calls.length), 2);
+});

@@ -132,7 +132,7 @@ async def check_reentry(hass: HomeAssistant) -> None:
     def handle(call):
         moves.append(call.service)
         hass.states.async_set(
-            "light.hall", "on" if call.service == "turn_on" else "off"
+            "light.hall", "on" if call.service == "turn_on" else "off", context=call.context
         )
 
     for s in ["turn_on", "turn_off"]:
@@ -169,6 +169,46 @@ async def check_reentry(hass: HomeAssistant) -> None:
 
     print("Motion, re-entry and delayed switch-off passed")
 
+    # Each interruption must end this run. A stale run must never turn off
+    # the next user's light even if both states later look normal again.
+    for case in (
+        "manual",
+        "deleted",
+        "unavailable",
+        "during_delay",
+        "lost_lamp",
+        "deleted_during_delay",
+        "lamp_during_delay",
+    ):
+        moves.clear()
+        hass.states.async_set("light.hall", "off")
+        sense("on")
+        job = asyncio.create_task(
+            act.async_run({"source_id": "binary_sensor.motion"}, context=Context())
+        )
+        await asyncio.sleep(0.12)
+        if case in (
+            "manual",
+            "during_delay",
+            "deleted_during_delay",
+            "lamp_during_delay",
+        ):
+            sense("off")
+            await asyncio.sleep(0.1)
+        if case == "manual":
+            hass.states.async_set("light.hall", "off")
+            hass.states.async_set("light.hall", "on")
+        elif case in ("lost_lamp", "lamp_during_delay"):
+            hass.states.async_remove("light.hall")
+        elif case in ("deleted", "deleted_during_delay"):
+            hass.states.async_remove("binary_sensor.motion")
+        else:
+            sense("unavailable")
+        await asyncio.wait_for(job, 1.6)
+        assert moves == ["turn_on"], (case, moves)
+        sense("off")
+    print("Manual override, source removal, outages and missing light passed")
+
 
 async def check_enabled(hass: HomeAssistant) -> None:
     """Load five actual automations and deliver synthetic HA state and event triggers."""
@@ -179,6 +219,10 @@ async def check_enabled(hass: HomeAssistant) -> None:
     @callback
     def record(call: ServiceCall) -> None:
         calls.append((call.domain, call.service, call.data.get("entity_id")))
+        if call.domain == "light" and call.service in ("turn_on", "turn_off"):
+            hass.states.async_set(
+                "light.hall", "on" if call.service == "turn_on" else "off", context=call.context
+            )
 
     for domain, service in [
         ("switch", "turn_on"), ("light", "turn_on"), ("light", "turn_off"),
@@ -254,6 +298,76 @@ async def check_enabled(hass: HomeAssistant) -> None:
     ], calls
     print("Button, battery crossing, armed alarm, delayed notification and lighting OK", calls)
 
+
+async def check_delayed_light(hass: HomeAssistant) -> None:
+    """Exercise the enabled rule while the turn-on service is still in flight."""
+    lamp = "light.hall"
+    motion = "binary_sensor.motion"
+    state = hass.states.async_set
+    sent = []
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_turn_on(call: ServiceCall) -> None:
+        """Propagate the command context just as an HA light entity would."""
+        sent.append(call.service)
+        if scenario not in ("no_feedback", "reentry"):
+            state(lamp, "on", context=call.context)
+        entered.set()
+        await release.wait()
+        if scenario == "reentry":
+            state(lamp, "on", context=call.context)
+
+    @callback
+    def turn_off(call: ServiceCall) -> None:
+        sent.append(call.service)
+        state(lamp, "off", context=call.context)
+
+    hass.services.async_register("light", "turn_on", slow_turn_on)
+    hass.services.async_register("light", "turn_off", turn_off)
+    for scenario in (
+        "normal",
+        "manual",
+        "no_feedback",
+        "same_context",
+        "source_recovered",
+        "reentry",
+    ):
+        sent.clear()
+        entered.clear()
+        release.clear()
+        state(lamp, "off")
+        state(motion, "on")
+        await asyncio.wait_for(entered.wait(), 2)
+        try:
+            if scenario in ("manual", "no_feedback"):
+                state(lamp, "off")
+                state(lamp, "on")
+            elif scenario == "same_context":
+                previous = hass.states.get(lamp).context
+                state(lamp, "off", context=previous)
+                state(lamp, "on", context=previous)
+            elif scenario == "reentry":
+                state(motion, "off")
+                state(motion, "on")
+            elif scenario == "source_recovered":
+                state(motion, "unavailable")
+                state(motion, "on")
+            await asyncio.sleep(0.1)
+        finally:
+            release.set()
+        await asyncio.sleep(0.1)
+        state(motion, "off")
+        await asyncio.sleep(1.3)
+        automatic = scenario in ("normal", "reentry")
+        expected = ["turn_on", "turn_off"] if automatic else ["turn_on"]
+        assert sent == expected, (scenario, sent)
+        assert hass.states.is_state(lamp, "off" if automatic else "on")
+    print(
+        "Delayed lighting response, manual takeover, no feedback source outage and re-entry OK"
+    )
+
+
 async def main() -> None:
     with TemporaryDirectory() as tmp:
         hass = HomeAssistant(tmp)
@@ -262,6 +376,7 @@ async def main() -> None:
             await validate(hass)
             await check_reentry(hass)
             await check_enabled(hass)
+            await check_delayed_light(hass)
         finally:
             await hass.async_stop(force=True)
 

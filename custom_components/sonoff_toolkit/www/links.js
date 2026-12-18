@@ -1,12 +1,13 @@
-import { catalog, generic, quickControl } from "./catalog.js";
+import { awaitResponse, ensureProfiles } from "./zigbee.js";
+import { generic } from "./catalog.js";
 import "./bindings.js";
 import { localize } from "./locale.js";
 import { diagnosis } from "./diagnostics.js";
-import { ordinaryOutput } from "./controls.js";
-import { describe } from "./zigbee.js";
-import { deviceEntries } from "./readings.js";
+import { automationTarget } from "./controls.js";
 import { showScenes, isButton } from "./scenes.js";
 import {
+  ownerDevice,
+  entityLabel,
   cardKey,
   catalogId,
   deviceLabel,
@@ -65,8 +66,8 @@ function choices(el, pairs, placeholder) {
   el.disabled = !pairs.length;
 }
 function label(h, e) {
-  const d = h.devices?.[h.entities?.[e.entity_id]?.device_id];
-  const name = e.attributes.friendly_name || e.entity_id;
+  const d = ownerDevice(h, h.entities?.[e.entity_id]?.device_id);
+  const name = entityLabel(h, e);
   return [transport(d) ? uniqueId(h, d) : "", h.areas?.[d?.area_id]?.name, name]
     .filter(Boolean)
     .join(" · ");
@@ -97,6 +98,8 @@ class Links extends HTMLElement {
   update(h, d, left) {
     const allowed = h.user?.is_admin && d && h.connection?.connected !== false;
     const reset =
+      (this.mode === "binding" &&
+        (this.left !== left || this.h?.devices !== h.devices)) ||
       this.device !== d ||
       this.h?.language !== h.language ||
       this.h?.connection !== h.connection ||
@@ -121,7 +124,7 @@ class Links extends HTMLElement {
   t(zh, en) {
     return localize(this.h, zh, en);
   }
-  open(mode) {
+  async open(mode) {
     this.run?.close?.();
     this.mode = mode;
     this.run = {};
@@ -130,6 +133,25 @@ class Links extends HTMLElement {
     this.box.replaceChildren();
     if (!mode) return;
     if (mode === "scenes" && this.$("#scenes").hidden) return;
+    if (mode === "scenes" || mode === "automation") {
+      // A SONOFF source can control another brand without displaying its card.
+      // Resolve the same profile snapshot before building either target list.
+      const run = this.run;
+      if (
+        Object.values(this.h.devices || {}).some(
+          (d) =>
+            ieee(d) && !d.parent_device_id && !catalogId(d) && !d.disabled_by,
+        )
+      ) {
+        const pending = ensureProfiles(this.h);
+        if (pending) {
+          this.box.textContent = this.t("正在查询设备…", "Loading devices…");
+          await pending;
+          if (!this.valid(run)) return;
+          this.box.replaceChildren();
+        }
+      }
+    }
     if (mode === "scenes")
       showScenes(this, { freshId, label }).catch((err) => {
         if (this.mode === "scenes" && this.$("#feedback")) this.error(err);
@@ -152,9 +174,23 @@ class Links extends HTMLElement {
   error(err) {
     const e = this.$("#feedback");
     e.setAttribute("role", "alert");
+    if (this.mode === "binding" && err?.name === "TimeoutError") {
+      e.textContent = this.t(
+        "请求超时，请先读取绑定表核对结果。",
+        "Request timed out. Check the binding table before retrying.",
+      );
+      return;
+    }
+    if (err?.name === "TimeoutError") {
+      e.textContent = this.t(
+        "请求超时，结果未确认。请先核对设备或自动化。",
+        "Request timed out. Check the device or automation before trying again.",
+      );
+      return;
+    }
     e.textContent =
       this.t(
-        "操作失败，检查权限和设备状态后重试。",
+        "请检查权限、设备状态和操作结果。",
         "Check permissions and device availability. ",
       ) + (err?.message || err?.body?.message || "");
   }
@@ -192,7 +228,9 @@ class Links extends HTMLElement {
   async saveAutomation(key, config) {
     // A lost POST response is ambiguous. Never replay it automatically.
     try {
-      await this.h.callApi("POST", `config/automation/config/${key}`, config);
+      await awaitResponse(
+        this.h.callApi("POST", `config/automation/config/${key}`, config),
+      );
     } catch (err) {
       throw Error(
         this.t(
@@ -239,10 +277,16 @@ class Links extends HTMLElement {
       ]);
     info.textContent = this.t("正在查询设备…", "Loading devices…");
     try {
-      const rows = await this.h.callWS({ type: "zha/devices" });
+      const rows = await awaitResponse(this.h.callWS({ type: "zha/devices" }));
       if (!this.valid(run)) return;
       const view = this.$("sonoff-toolkit-bindings");
-      view.start(this.h, () => this.valid(run), ieee(this.device), rows);
+      view.start(
+        this.h,
+        () => this.valid(run),
+        ieee(this.device),
+        rows,
+        this.left,
+      );
       const devices = rows.filter(usable);
       choices(source, pairs(devices), this.t("选择控制设备", "Choose source"));
       source.value =
@@ -266,10 +310,12 @@ class Links extends HTMLElement {
           "Checking compatibility…",
         );
         try {
-          const matches = await this.h.callWS({
-            type: "zha/devices/bindable",
-            ieee: source.value,
-          });
+          const matches = await awaitResponse(
+            this.h.callWS({
+              type: "zha/devices/bindable",
+              ieee: source.value,
+            }),
+          );
           if (!this.valid(run) || query !== seq) return;
           const targets = matches.filter(
             (row) =>
@@ -307,15 +353,28 @@ class Links extends HTMLElement {
             `${title} · ${source.selectedOptions[0].text} → ${target.selectedOptions[0].text}`,
             this.t("确认", "Confirm") + ` ${title}`,
             async () => {
-              const matches = await this.h.callWS({
-                type: "zha/devices/bindable",
-                ieee: a,
-              });
+              // Bindable lists describe compatible targets only. Re-read
+              // the source too, including its current HA registration.
+              const [live, matches] = await awaitResponse(
+                Promise.all([
+                  this.h.callWS({ type: "zha/devices" }),
+                  this.h.callWS({ type: "zha/devices/bindable", ieee: a }),
+                ]),
+              );
               if (!this.valid(run)) return;
               if (
                 !matches.some((row) => row.ieee === b && usable(row)) ||
                 ![a, b].every((id) =>
-                  devices.some((row) => row.ieee === id && usable(row)),
+                  live.some(
+                    (row) =>
+                      row.ieee === id &&
+                      usable(row) &&
+                      devices.some(
+                        (d) =>
+                          d.ieee === id &&
+                          d.device_reg_id === row.device_reg_id,
+                      ),
+                  ),
                 )
               )
                 throw Error(
@@ -324,11 +383,13 @@ class Links extends HTMLElement {
                     "Device changed. Reopen binding.",
                   ),
                 );
-              await this.h.callWS({
-                type: `zha/devices/${op}`,
-                source_ieee: a,
-                target_ieee: b,
-              });
+              await awaitResponse(
+                this.h.callWS({
+                  type: `zha/devices/${op}`,
+                  source_ieee: a,
+                  target_ieee: b,
+                }),
+              );
               if (this.run !== run) return;
               this.$("#back").onclick();
               view.scan([a.toLowerCase()]);
@@ -362,45 +423,25 @@ class Links extends HTMLElement {
       action = this.$("#action"),
       alias = this.$("#alias");
     const own = (e) =>
-      h.entities[e.entity_id]?.device_id === id &&
+      ownerDevice(h, h.entities[e.entity_id]?.device_id)?.id === id &&
       !h.entities[e.entity_id].hidden_by &&
       h.entities[e.entity_id].platform === transport(this.device);
     const states = Object.values(h.states).filter(
       (e) =>
         e?.entity_id &&
         selectable(h, e.entity_id, this.left) &&
-        (h.entities[e.entity_id]?.device_id !== id || own(e)),
+        (ownerDevice(h, h.entities[e.entity_id]?.device_id)?.id !== id ||
+          own(e)),
     );
     const binary = states.filter((e) =>
       e.entity_id.startsWith("binary_sensor."),
     );
     const targets = states.filter(
       (e) =>
-        /^(light|switch|fan)\./.test(e.entity_id) &&
-        (!h.entities[e.entity_id]?.entity_category ||
-          h.entities[e.entity_id]?.translation_key === "alarm_active") &&
-        !/^zone_\d+_enable$|^alarm_(light|sound)_enable$/.test(
-          h.entities[e.entity_id]?.translation_key,
-        ),
+        automationTarget(h, e.entity_id, this.left) ||
+        automationTarget(h, e.entity_id, this.left, "alarm"),
     );
-    const siren = targets.find(
-      (e) =>
-        catalogId(this.device) === "SNZB-09P" &&
-        own(e) &&
-        h.entities[e.entity_id].translation_key === "alarm_active",
-    );
-    const group = catalog.get(catalogId(this.device))?.group;
-    const profile =
-      !group && describe(h, this.device, deviceEntries(h, this.device));
-    const incoming = siren
-      ? [siren]
-      : targets.filter(
-          (e) =>
-            own(e) &&
-            (group
-              ? quickControl(group, h.entities[e.entity_id])
-              : ordinaryOutput(h.entities[e.entity_id], e, profile)),
-        );
+    const incoming = targets.filter(own);
     if (
       cardKey(this.device) === generic &&
       !incoming.length &&
@@ -534,6 +575,17 @@ class Links extends HTMLElement {
                 ),
               );
           }
+          const mode =
+            h.entities[b]?.translation_key === "alarm_active"
+              ? "alarm"
+              : "ordinary";
+          if (!automationTarget(this.h, b, this.left, mode))
+            throw Error(
+              this.t(
+                "目标已变化，请重新选择。",
+                "Target changed. Reopen automation.",
+              ),
+            );
           const key = freshId();
           await this.saveAutomation(key, config);
           if (this.run !== run) return;

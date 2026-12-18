@@ -1,4 +1,5 @@
 // Portable settings only. The file cannot specify an HA entity, service or automation.
+import { awaitResponse } from "./zigbee.js";
 import { deviceEntries } from "./readings.js";
 import {
   candidates,
@@ -142,9 +143,9 @@ function ready(m, run) {
     ["spatial_learning_ui_state", "alarm_active"].includes(e.translation_key),
   );
   const status = m.h.states[phase?.entity_id]?.state?.toLowerCase();
-  // The siren tracks independent writes in a Set. Sensors serialize a single job.
+  // The siren tracks independent writes by setting. Sensors serialize a single job.
   const job = m.owner.pending;
-  const busy = job instanceof Set ? job.size > 0 : !!job;
+  const busy = job instanceof Map ? job.size > 0 : !!job;
   const alarmUncertain =
     model(m.device) === "SNZB-09P" &&
     (phase?.translation_key !== "alarm_active" || status !== "off");
@@ -193,11 +194,20 @@ async function apply(m, run, before, selected, submit) {
         action = "select_option";
         args.option = item.next;
       } else action = item.next === "on" ? "turn_on" : "turn_off";
-      await m.h.callService(domain, action, args);
+      // Bound each write. Timing out the whole loop would let a late reply
+      // resume the remaining writes after the user saw a failure.
+      await awaitResponse(m.h.callService(domain, action, args));
       sent++;
     }
   } catch (err) {
     submit.disabled = true;
+    if (err?.name === "TimeoutError")
+      throw Error(
+        t(
+          `第 ${sent + 1} 项结果未确认，已停止。请核对设备后重新预览。`,
+          `Setting ${sent + 1} was not confirmed. Stopped. Check the device and preview again.`,
+        ),
+      );
     throw Error(
       t(
         "已提交 " + sent + " 项，已停止。请核对设备后重新预览。",

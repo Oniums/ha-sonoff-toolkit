@@ -34,8 +34,7 @@ blueprint:
       default: 50
       selector:
         number: {min: 1, max: 10000, step: 1, unit_of_measurement: lx, mode: box}
-mode: single
-max_exceeded: silent
+mode: restart
 variables:
   source_id: !input source
   lux_id: !input lux
@@ -45,32 +44,95 @@ triggers:
     entity_id: !input source
     from: "off"
     to: "on"
-conditions:
-  - condition: state
+  # These listeners are already installed while light.turn_on is blocked.
+  # A restart with no actions cancels the old run even after a fast recovery.
+  - trigger: state
+    id: interrupt
+    entity_id: !input source
+    not_to: ["on", "off"]
+  - trigger: state
+    id: interrupt
     entity_id: !input lamp
-    state: "off"
-  - condition: template
-    value_template: "{{ not lux_id or (is_number(states(lux_id)) and states(lux_id) | float < limit | float) }}"
+    not_to: "on"
+conditions:
+  - condition: or
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.id == 'interrupt' and this.attributes.current | default(0) > 0 }}"
+      - condition: and
+        conditions:
+          - condition: template
+            # Re-entry while turn_on is pending belongs to the same run.
+            value_template: "{{ trigger.id != 'interrupt' and this.attributes.current | default(0) == 0 }}"
+          - condition: state
+            entity_id: !input lamp
+            state: "off"
+          - condition: template
+            value_template: "{{ not lux_id or (is_number(states(lux_id)) and states(lux_id) | float < limit | float) }}"
 actions:
+  - condition: template
+    value_template: "{{ trigger is not defined or trigger.id | default('') != 'interrupt' }}"
   - action: light.turn_on
     target:
       entity_id: !input lamp
+  # Track this one continuous on-period. A manual off/on cycle changes
+  # last_changed even when HA processes both updates before our next check.
+  - variables:
+      lamp_id: !input lamp
+  - wait_template: "{{ is_state(lamp_id, 'on') or states(source_id) not in ['on', 'off'] }}"
+    timeout: "00:00:15"
+    continue_on_timeout: false
+  - condition: template
+    # Without a matching HA context, the first visible on state may belong
+    # to a person or a different rule. Leave that lamp alone.
+    value_template: >-
+      {{ is_state(lamp_id, 'on') and states(source_id) in ['on', 'off']
+         and states[lamp_id].context.id == context.id }}
+  - variables:
+      lamp_on: "{{ as_timestamp(states[lamp_id].last_changed) }}"
   - repeat:
       sequence:
-        - wait_template: "{{ is_state(source_id, 'off') }}"
+        - wait_template: >-
+            {{ not is_state(source_id, 'on') or not is_state(lamp_id, 'on')
+               or as_timestamp(states[lamp_id].last_changed) != lamp_on }}
+        - if:
+            - condition: template
+              value_template: >-
+                {{ not is_state(source_id, 'off') or not is_state(lamp_id, 'on')
+                   or as_timestamp(states[lamp_id].last_changed) != lamp_on }}
+          then:
+            - stop: "The sensor disappeared or the light changed."
         - wait_for_trigger:
             - trigger: state
+              id: occupancy
               entity_id: !input source
               from: "off"
+            - trigger: state
+              id: lamp
+              entity_id: !input lamp
+              from: "on"
           timeout:
             seconds: !input seconds
           continue_on_timeout: true
+        - if:
+            - condition: template
+              value_template: >-
+                {{ wait.trigger is not none and
+                   (wait.trigger.id != 'occupancy' or wait.trigger.to_state is none
+                    or wait.trigger.to_state.state != 'on') }}
+          then:
+            - stop: "Interrupted while waiting for the clear period."
       until:
-        - condition: state
-          entity_id: !input source
-          state: "off"
-          for:
-            seconds: !input seconds
+        - condition: template
+          value_template: "{{ wait.trigger is none }}"
+  - condition: state
+    entity_id: !input source
+    state: "off"
+    for:
+      seconds: !input seconds
+  - condition: template
+    value_template: >-
+      {{ is_state(lamp_id, 'on') and as_timestamp(states[lamp_id].last_changed) == lamp_on }}
   - action: light.turn_off
     target:
       entity_id: !input lamp

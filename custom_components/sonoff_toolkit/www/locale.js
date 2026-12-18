@@ -1,10 +1,25 @@
 // Shared card and management vocabulary. zh and en are supplied by each call
 // site. New locales can opt in progressively without showing raw message keys.
 const es = {
+  "Request timed out. Check the device or automation before trying again.":
+    "La solicitud ha caducado. Comprueba el dispositivo o la automatización antes de volver a intentarlo.",
+  "Request timed out. Check the device before trying again.":
+    "La solicitud ha caducado. Comprueba el dispositivo antes de volver a intentarlo.",
+  "Request timed out. Check the binding table before retrying.":
+    "La solicitud ha caducado. Comprueba la tabla de enlaces antes de volver a intentarlo.",
+  "Device or links changed. Reopen the removal list and review it.":
+    "El dispositivo o sus vínculos han cambiado. Vuelve a comprobar la lista antes de eliminarlo.",
+  "Device rejoined. Check the current registration and retained automations.":
+    "El dispositivo se ha vuelto a unir. Revisa su registro y las automatizaciones conservadas.",
+  "Result unconfirmed. Check the device before trying again.":
+    "Resultado sin confirmar. Comprueba el dispositivo antes de repetir la operación.",
   "Device scope": "Dispositivos visibles",
   "SONOFF only": "Solo SONOFF",
   "All Zigbee": "Todos los Zigbee",
   "Other brands": "Otras marcas",
+  "Load pictures for other brands": "Cargar imágenes de otras marcas",
+  "GitHub sees your IP address and the model of each matched device.":
+    "GitHub ve tu dirección IP y el modelo de cada dispositivo identificado.",
   "No Zigbee devices in this scope.":
     "No hay dispositivos Zigbee en esta selección.",
   Lights: "Luces",

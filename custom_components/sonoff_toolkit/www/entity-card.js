@@ -1,5 +1,5 @@
 import { catalog, generic, quickControl } from "./catalog.js";
-import { catalogId, transport } from "./identity.js";
+import { catalogId, entityLabel, transport } from "./identity.js";
 import {
   describe,
   awaitResponse,
@@ -254,6 +254,13 @@ class EntityCard extends DeviceCard {
     this.rows.set(id, row);
     return row;
   }
+  // The sidebar can change picture preferences without updating HA states.
+  refreshPicture() {
+    const d = this.inactive ? null : this._hass.devices?.[this.deviceId];
+    const header = this.$("header");
+    showDeviceImage(header, this.lastModel || generic, d, this._hass);
+    if (d && !this.lastModel) showTypeIcon(header, this.group);
+  }
   renderDevice(active) {
     const h = this._hass,
       d = active ? h.devices[this.deviceId] : null;
@@ -285,8 +292,7 @@ class EntityCard extends DeviceCard {
         : d
           ? d.name || t(...groups[this.group])
           : title);
-    showDeviceImage(this.$("header"), id || generic);
-    if (d && !item) showTypeIcon(this.$("header"), this.group);
+    this.refreshPicture();
     const status = this.$(".status");
     status.hidden = !active;
     const hint = this.$("#hint");
@@ -351,7 +357,7 @@ class EntityCard extends DeviceCard {
         target = section;
       }
       if (row.parentNode !== target) target.append(row);
-      const label = e.attributes.friendly_name || ref.name || key;
+      const label = entityLabel(h, e);
       info.title = key;
       info.firstChild.textContent = label;
       info.lastChild.textContent =

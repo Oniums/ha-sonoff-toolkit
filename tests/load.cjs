@@ -1,5 +1,15 @@
 const path = require("node:path");
-module.exports = async function loadCards(page, file = "dashboard.js") {
+// Only the request path and decoding matter here. Reuse a bundled test image
+// so browser tests never depend on GitHub or download a device picture.
+module.exports = loadCards;
+module.exports.picture = {
+  path: path.resolve(
+    __dirname,
+    "../custom_components/sonoff_toolkit/www/devices/SNZB-01M.png",
+  ),
+  contentType: "image/png",
+};
+async function loadCards(page, file = "dashboard.js") {
   const dir =
     process.env.TOOLKIT_WWW ||
     path.resolve(__dirname, "../custom_components/sonoff_toolkit/www");
@@ -30,4 +40,4 @@ module.exports = async function loadCards(page, file = "dashboard.js") {
     await import(src);
     await import(src + "?second");
   }, "/" + file);
-};
+}

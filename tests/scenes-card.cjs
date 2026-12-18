@@ -436,6 +436,11 @@ test("button grid skips blanks, preserves existing assignments and rejects lost 
 });
 test("light, contact, battery and siren templates generate reusable HA automation instances", async (t) => {
   const p = await demo(t);
+  await p.evaluate(() => {
+    templates["sonoff_toolkit/light-v1.yaml"] = {
+      metadata: { source_url: "existing copy" },
+    };
+  });
   for (const [m, key, expected] of [
     [
       models[2],
@@ -488,7 +493,7 @@ test("light, contact, battery and siren templates generate reusable HA automatio
     assert.equal(method, "POST");
     assert.match(path, /^config\/automation\/config\//);
     assert.deepEqual(config.use_blueprint, {
-      path: `sonoff_toolkit/${key}-v1.yaml`,
+      path: `sonoff_toolkit/${key}-v${key === "light" ? 2 : 1}.yaml`,
       input: expected,
     });
     assert.equal(
@@ -955,5 +960,118 @@ test("PIR compensation is scoped to the chosen device and uses the HA bounds", a
   await card.locator("#offset button").click();
   assert.deepEqual(await p.evaluate(() => writes), [
     ["number", "set_value", {entity_id: "number.offset3", value: 0}],
+  ]);
+});
+
+test("button targets exclude hidden settings and recheck the live registry on confirmation", async (t) => {
+  const p = await demo(t),
+    c = p.locator(tag(models[1]));
+  await p.evaluate(() => {
+    const entities = { ...h.entities },
+      states = { ...h.states };
+    for (const [id, ref] of Object.entries({
+      "switch.lock": { translation_key: "child_lock" },
+      "light.private": { hidden_by: "user" },
+      "script.good": {},
+    })) {
+      entities[id] = { entity_id: id, ...ref };
+      states[id] = { entity_id: id, state: "off", attributes: {} };
+    }
+    refresh({ entities, states });
+  });
+  await c.locator("#scenes").click();
+  const target = c.locator("#pad-1-short .pad-target");
+  assert.deepEqual(
+    await target.locator("option").evaluateAll((nodes) =>
+      nodes
+        .map((n) => n.value)
+        .filter(Boolean)
+        .sort(),
+    ),
+    ["light.entry", "scene.movies", "script.good"],
+  );
+  await target.selectOption("light.entry");
+  await c.locator("#bp-create").click();
+  await p.evaluate(() =>
+    refresh({
+      entities: {
+        ...h.entities,
+        "light.entry": { ...h.entities["light.entry"], hidden_by: "user" },
+      },
+    }),
+  );
+  await c.locator("#confirm").click();
+  assert.match(await c.locator("#feedback").innerText(), /变化/);
+  assert.equal(await p.evaluate(() => writes.length), 0);
+});
+
+test("sensor settings release a stuck service on timeout or reconnect and ignore stale errors", async (t) => {
+  const p = await demo(t);
+  await p.clock.install();
+  await p.evaluate(() =>
+    refresh({
+      connection: { connected: true },
+      callService: (...args) => {
+        writes.push(args);
+        return new Promise((_, reject) => {
+          window.late = () => reject(Error("old job"));
+        });
+      },
+    }),
+  );
+  for (const i of [2, 8]) {
+    const c = p.locator(tag(models[i]));
+    await c.locator("#delay").fill("31");
+    await c.locator("#timeout button").click();
+    assert.ok(await c.locator("#delay").isDisabled());
+    if (i === 2) {
+      await p.clock.fastForward(16000);
+      assert.match(await c.locator("[role=alert]").innerText(), /未确认|超时/);
+    } else {
+      await p.evaluate(() => refresh({ connection: { connected: true } }));
+    }
+    assert.ok(await c.locator("#delay").isEnabled());
+    await p.evaluate(() => late());
+    assert.doesNotMatch(await c.innerText(), /old job/);
+  }
+  assert.equal(await p.evaluate(() => writes.length), 2);
+});
+
+test("button tests and automation saves never replay lost service or POST replies", async (t) => {
+  const p = await demo(t);
+  await p.clock.install();
+  await p.evaluate(() => {
+    const api = h.callApi;
+    refresh({
+      callService: (...args) => {
+        writes.push(args);
+        return new Promise(() => {});
+      },
+      callApi: (method, ...args) => {
+        if (method !== "POST") return api(method, ...args);
+        writes.push([method, ...args]);
+        return new Promise(() => {});
+      },
+    });
+  });
+  const c = p.locator(tag(models[1]));
+  await c.locator("#scenes").click();
+  const row = c.locator("#pad-1-short");
+  await row.locator(".pad-target").selectOption("light.entry");
+  p.once("dialog", (dialog) => dialog.accept());
+  await row.locator(".pad-test").click();
+  await p.waitForFunction(() => writes.length === 1);
+  await p.clock.fastForward(16000);
+  assert.ok(await row.locator(".pad-test").isEnabled());
+  assert.match(await c.locator("#feedback").textContent(), /未确认/);
+  await c.locator("#bp-create").click();
+  await c.locator("#confirm").click();
+  await p.waitForFunction(() => writes.some((w) => w[0] === "POST"));
+  await p.clock.fastForward(16000);
+  await c.locator("#feedback").filter({ hasText: "避免重复" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => writes.map((w) => w.type || w[0])), [
+    "light",
+    "blueprint/save",
+    "POST",
   ]);
 });

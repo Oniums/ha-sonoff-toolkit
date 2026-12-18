@@ -1,3 +1,4 @@
+import { awaitResponse } from "./zigbee.js";
 import {
   el,
   button,
@@ -68,7 +69,7 @@ function commandField(spec, index, t) {
 }
 async function clusters(m, run) {
   const { h, ieee, t, content } = m;
-  const all = await h.callWS({ type: path, ieee });
+  const all = await awaitResponse(h.callWS({ type: path, ieee }));
   m.assert(run);
   const rows = all.filter(
     (r) =>
@@ -131,10 +132,12 @@ async function clusters(m, run) {
     m.tell("");
     try {
       m.assert(run);
-      const definitions = await h.callWS({
-        type: `${path}/${mode.value}`,
-        ...target,
-      });
+      const definitions = await awaitResponse(
+        h.callWS({
+          type: `${path}/${mode.value}`,
+          ...target,
+        }),
+      );
       const list = definitions.filter(
         (item) =>
           Number.isInteger(item.id) &&
@@ -255,10 +258,12 @@ async function clusters(m, run) {
                   caption,
                   `${message(data)}\n${JSON.stringify(params)}\n${warning}`,
                   async () => {
-                    await h.callService(
-                      "zha",
-                      "issue_zigbee_cluster_command",
-                      data,
+                    await awaitResponse(
+                      h.callService(
+                        "zha",
+                        "issue_zigbee_cluster_command",
+                        data,
+                      ),
                     );
                     return t(
                       "命令已提交，请核对设备响应。",
@@ -290,10 +295,12 @@ async function clusters(m, run) {
             );
             read.disabled = write.disabled = true;
             try {
-              const value = await h.callWS({
-                type: path + "/attributes/value",
-                ...data,
-              });
+              const value = await awaitResponse(
+                h.callWS({
+                  type: path + "/attributes/value",
+                  ...data,
+                }),
+              );
               if (!active()) return;
               if (value == null || value === "None")
                 throw Error(
@@ -346,12 +353,14 @@ async function clusters(m, run) {
               write.textContent,
               `${message(data)}\n${t("新值", "New value")} · ${JSON.stringify(data.value)}\n${t("写入可能更改设备行为。", "Writing can change device behavior.")}`,
               async () => {
-                const check = await h.callWS({
-                  type: "sonoff_toolkit/check_attribute",
-                  ...target,
-                  attribute: data.attribute,
-                  value: data.value,
-                });
+                const check = await awaitResponse(
+                  h.callWS({
+                    type: "sonoff_toolkit/check_attribute",
+                    ...target,
+                    attribute: data.attribute,
+                    value: data.value,
+                  }),
+                );
                 m.assert(run);
                 if (!active() || check?.valid !== true)
                   throw Error(
@@ -360,10 +369,8 @@ async function clusters(m, run) {
                       "Nothing written. Check write access, type and range in ZHA.",
                     ),
                   );
-                await h.callService(
-                  "zha",
-                  "set_zigbee_cluster_attribute",
-                  data,
+                await awaitResponse(
+                  h.callService("zha", "set_zigbee_cluster_attribute", data),
                 );
                 reset();
                 value.value = "";

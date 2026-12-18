@@ -117,6 +117,186 @@ test("cross-brand discovery is opt-in and excludes non-device, coordinator and b
   assert.deepEqual(await titles(), ["Desk", "Outlet"]);
 });
 
+test("pictures use the bridge SKU or the manufacturer and Zigbee model, never a loose model search", async (t) => {
+  const p = await setup(t);
+  const actual = await p.evaluate(async () => {
+    const { matchPicture } = await import("/device-image.js");
+    const examples = [
+      ["mqtt", " IKEA ", "Switch", "e1743"],
+      ["mqtt", "Aqara", "Temperature and humidity sensor", "WSDCGQ11LM"],
+      ["mqtt", "Moes", "HY368"],
+      ["zha", "IKEA of Sweden", "TRADFRI remote control"],
+      ["zha", "Signify Netherlands B.V.", "RWL021"],
+      ["zha", "LUMI", "lumi.weather"],
+      ["zha", "_TZE200_iba1ckek", "TS0601"],
+      ["zha", "_TZE200_cxakecfo", "TS0601"],
+      ["zha", "IKEA", "E1743"],
+      ["zha", "Aqara", "MCCGQ11LM"],
+      ["zha", "_TZE200_unknown", "TS0601"],
+      ["zha", "Tuya", "TS011F"],
+      ["zha", "AwoX", "TLSR82xx"],
+      ["zha", "Example", "lumi.weather"],
+      ["zha", "", "TRADFRI remote control"],
+      ["mqtt", "IKEA", "E1743", "E1743-extra"],
+      ["mqtt", "Other", "E1743"],
+      ["mqtt", "Aqara", "../MCCGQ11LM?x"],
+      ["mqtt", "constructor", "__proto__"],
+      ["matter", "IKEA", "E1743"],
+    ];
+    return Promise.all(
+      examples.map(async ([via, manufacturer, model, model_id]) => {
+        const url = await matchPicture(via, { manufacturer, model, model_id });
+        return url ? new URL(url).pathname.split("/").pop() : null;
+      }),
+    );
+  });
+  assert.deepEqual(actual, [
+    "E1743.png",
+    "WSDCGQ11LM.png",
+    "HY368.png",
+    "E1524-E1810.png",
+    "324131092621.png",
+    "WSDCGQ11LM.png",
+    "ZG-103Z.png",
+    "ME168_Girier.png",
+    "E1743.png",
+    "MCCGQ11LM.png",
+    ...Array(10).fill(null),
+  ]);
+});
+
+test("online photos are scoped to the user and leave the right icon on errors or opt-out", async (t) => {
+  const p = await setup(t);
+  const requests = [];
+  await p.route("https://raw.githubusercontent.com/**", (route) => {
+    const r = route.request();
+    requests.push([
+      r.url(),
+      r.headers().referer,
+      r.headers().origin,
+      r.headers().authorization,
+    ]);
+    return r.url().endsWith("/E1743.png")
+      ? route.fulfill(loadCards.picture)
+      : route.abort();
+  });
+  await p.evaluate(() => {
+    add(
+      "remote",
+      "Private remote",
+      "TRADFRI on/off switch",
+      "zha",
+      "IKEA of Sweden",
+    );
+    add("weather", "Office", "Sensor", "mqtt", "Aqara");
+    h.devices.weather.model_id = "WSDCGQ11LM";
+    add("unknown", "Unknown", "TS0601", "zha", "_TZE200_unknown");
+    refresh();
+  });
+  assert.equal(await p.locator("#pictures").isVisible(), false);
+  await p.locator("#scope").selectOption("other");
+  const headers = p.locator("header.header");
+  assert.equal(await headers.locator("> svg").count(), 3);
+  assert.equal(await p.locator("#pictures").isChecked(), false);
+  assert.deepEqual(requests, []);
+  const failed = p.waitForEvent("requestfailed", (r) =>
+    r.url().endsWith("/WSDCGQ11LM.png"),
+  );
+  await p.locator("#pictures").check();
+  await failed;
+  await headers.locator('img[src$="/E1743.png"]').waitFor();
+  assert.equal(await headers.locator("> svg").count(), 2);
+  assert.equal(requests.length, 2);
+  for (const [url, ...privateHeaders] of requests) {
+    assert.match(
+      url,
+      /^https:\/\/raw\.githubusercontent\.com\/Koenkk\/zigbee2mqtt\.io\/[0-9a-f]{40}\/public\/images\/devices\/(?:WSDCGQ11LM|E1743)\.png$/,
+    );
+    assert.deepEqual(privateHeaders, [undefined, undefined, undefined]);
+  }
+  await headers.first().locator("#manage").click();
+  await p.locator('dialog header img[src$="/E1743.png"]').waitFor();
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => refresh({ user: { id: "b", is_admin: false } }));
+  await p.locator("#scope").selectOption("other");
+  assert.equal(await p.locator("#pictures").isChecked(), false);
+  assert.equal(await headers.locator("img").count(), 0);
+  await p.evaluate(() => refresh({ user: { id: "a", is_admin: true } }));
+  await headers.locator('img[src$="/E1743.png"]').waitFor();
+  await p.locator("#pictures").uncheck();
+  assert.equal(await headers.locator("> svg").count(), 3);
+  assert.equal(await headers.locator("img").count(), 0);
+});
+
+test("an unavailable local index keeps the type icon without probing GitHub", async (t) => {
+  const p = await setup(t);
+  let attempted = 0;
+  await p.route("https://raw.githubusercontent.com/**", (route) => {
+    attempted++;
+    return route.abort();
+  });
+  await p.route("**/picture-index.js", (route) => route.abort());
+  await p.evaluate(() => {
+    add("weather", "Office", "lumi.weather", "zha", "LUMI");
+    refresh({ user: { id: "guest", is_admin: false }, language: "es" });
+  });
+  await p.locator("#scope").selectOption("all");
+  assert.match(await p.locator(".pictures").textContent(), /Cargar imágenes/);
+  const failed = p.waitForEvent("requestfailed", (r) =>
+    r.url().endsWith("/picture-index.js"),
+  );
+  await p.locator("#pictures").check();
+  await failed;
+  assert.equal(
+    await p.evaluate(async () => {
+      const { matchPicture } = await import("/device-image.js");
+      return await matchPicture("zha", h.devices.weather);
+    }),
+    undefined,
+  );
+  assert.equal(await p.locator("header.header > svg").count(), 1);
+  assert.equal(attempted, 0);
+});
+
+test("a late picture cannot replace a newly selected device on a manual card", async (t) => {
+  const p = await setup(t);
+  let delayed;
+  await p.route("https://raw.githubusercontent.com/**", (route) => {
+    if (route.request().url().endsWith("/E1743.png")) delayed = route;
+    else return route.fulfill(loadCards.picture);
+  });
+  const first = p.waitForRequest("**/E1743.png");
+  await p.evaluate(async () => {
+    const { setOnlinePictures } = await import("/device-image.js");
+    setOnlinePictures(h, true);
+    add("a", "Remote", "E1743", "mqtt", "IKEA");
+    add("b", "Sensor", "lumi.weather", "zha", "LUMI");
+    add("c", "Other", "Example");
+    window.manual = document.createElement("sonoff-toolkit-entities-card");
+    manual.setConfig({ device: "a" });
+    manual.hass = h;
+    document.body.append(manual);
+  });
+  await first;
+  await p.evaluate(() => manual.setConfig({ device: "b" }));
+  const img = p.locator('header.header img[src$="/WSDCGQ11LM.png"]');
+  await img.waitFor();
+  const finished = p.waitForEvent("requestfinished", (r) =>
+    r.url().endsWith("/E1743.png"),
+  );
+  await delayed.fulfill(loadCards.picture);
+  await finished;
+  await p.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  assert.equal(await img.count(), 1);
+  await p.evaluate(() => manual.setConfig({ device: "c" }));
+  assert.equal(await p.locator("header.header > svg").count(), 1);
+});
+
 test("profile namespaces, client/server clusters and Green Power roles stay separate", async (t) => {
   const p = await setup(t);
   const result = await p.evaluate(async () => {
@@ -823,4 +1003,191 @@ test("a service timeout cannot resend a command or claim success", async (t) => 
     "false",
   );
   assert.equal(await p.evaluate(() => calls.length), 1);
+});
+
+test("multi-gang ZHA outputs stay on the correct parent across registry and channel changes", async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    const models = [
+      "ZBM5-2C-120",
+      "ZBM5-2C-80/86",
+      "ZBM5-3C-120",
+      "ZBM5-3C-80/86",
+      "MINI-ZB2GS",
+      "MINI-ZB2GS-L",
+      "ZBM5-3C-120",
+    ];
+    models.forEach((model, n) => {
+      const id = "wall" + n;
+      const { ieee } = add(id, "Wall " + n, model, "zha", "SONOFF");
+      h.devices[id].config_entry_id = "zha-entry";
+      for (let ch = 1; ch <= (model.includes("3C") ? 3 : 2); ch++) {
+        const cid = id + "_" + ch;
+        h.devices[cid] = {
+          id: cid,
+          parent_device_id: id,
+          config_entry_id: "zha-entry",
+          name: "Channel " + ch,
+          identifiers: [["zha", ieee + "-" + ch]],
+        };
+        entry(
+          cid,
+          "switch." + cid,
+          "off",
+          "Relay",
+          { device_class: "switch" },
+          { translation_key: "switch" },
+        );
+      }
+    });
+    refresh();
+  });
+  const relay = p.locator('[data-entity="switch.wall2_3"]');
+  assert.equal(await p.locator("ha-card").count(), 7);
+  assert.equal(await p.locator(".toggle:visible").count(), 17);
+  assert.match(await relay.innerText(), /Channel 3/);
+  await relay.locator(".toggle").click();
+  assert.deepEqual(await p.evaluate(() => calls.filter(Array.isArray)), [
+    ["switch", "turn_on", { entity_id: "switch.wall2_3" }],
+  ]);
+  const targets = await p
+    .locator('[data-entity^="switch.wall"]')
+    .evaluateAll((rows) => rows.map((r) => r.dataset.entity));
+  await p.evaluate(() => (calls.length = 0));
+  for (const id of targets)
+    await p.locator(`[data-entity="${id}"] .toggle`).click();
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter(Array.isArray)),
+    targets.map((entity_id) => ["switch", "turn_on", { entity_id }]),
+  );
+  await p.evaluate(() => {
+    const devices = { ...h.devices };
+    devices.wall2_3 = { ...devices.wall2_3, disabled_by: "user" };
+    devices.wall2_2 = { ...devices.wall2_2, parent_device_id: "wall6" };
+    devices.wall1_1 = { ...devices.wall1_1, config_entry_id: "previous-entry" };
+    delete devices.wall2_1;
+    refresh({ devices });
+  });
+  assert.equal(await p.locator('[data-entity^="switch.wall2_"]').count(), 0);
+  assert.equal(await p.locator(".toggle:visible").count(), 13);
+  await p.evaluate(() => {
+    const { wall6, ...devices } = h.devices;
+    refresh({ devices });
+  });
+  assert.equal(await p.locator('[data-entity^="switch.wall6_"]').count(), 0);
+});
+
+test("automation excludes hidden or protected targets and rechecks device roles before saving", async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    add("motion", "Motion", "SNZB-03P", "zha", "SONOFF");
+    entry("motion", "binary_sensor.motion", "off", "Motion", {
+      device_class: "motion",
+    });
+    add("pump", "Pump", "Test");
+    entry("pump", "valve.water", "open", "Valve");
+    entry("pump", "switch.pump", "off", "Pump relay", {
+      device_class: "switch",
+    });
+    add("plug", "Plug", "S40ZBTPB", "zha", "SONOFF");
+    entry(
+      "plug",
+      "switch.child_lock",
+      "off",
+      "Child Lock",
+      { device_class: "switch" },
+      { translation_key: "child_lock" },
+    );
+    entry(
+      "plug",
+      "switch.hide",
+      "off",
+      "Hidden",
+      { device_class: "switch" },
+      { hidden_by: "user" },
+    );
+    entry("plug", "switch.good", "off", "Outlet", { device_class: "outlet" });
+    add("lamp", "Lamp", "Light");
+    entry("lamp", "light.desk", "off", "Ordinary light");
+    h.callApi = async (...args) => {
+      window.post = args;
+    };
+    refresh();
+  });
+  const c = p.locator("sonoff-toolkit-snzb03p-card");
+  await c.locator("#automation").click();
+  assert.deepEqual(
+    await c.locator("#actuator option").evaluateAll((nodes) =>
+      nodes
+        .map((x) => x.value)
+        .filter(Boolean)
+        .sort(),
+    ),
+    ["light.desk", "switch.good"],
+  );
+  await c.locator("#actuator").selectOption("light.desk");
+  await c.locator("#transition").selectOption("on");
+  await c.locator("#action").selectOption("turn_on");
+  await c.locator("#create").click();
+  await p.evaluate(() => {
+    window.h = { ...h, entities: { ...h.entities }, states: { ...h.states } };
+    entry("lamp", "lock.new", "locked", "Lock");
+    refresh();
+  });
+  await c.locator("#confirm").click();
+  assert.equal(await p.evaluate(() => !!window.post), false);
+  assert.match(await c.locator("#feedback").innerText(), /变化|变更/);
+});
+
+test("automation resolves protected ZHA roles even in the default scope and fails closed on missing signatures", async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    add("motion", "Motion", "SNZB-03P", "zha", "SONOFF");
+    entry("motion", "binary_sensor.motion", "off", "Motion", {
+      device_class: "motion",
+    });
+    for (const [id, type] of [
+      ["pump", 0x0303],
+      ["plug", 0x0009],
+    ]) {
+      add(id, id, "Generic").signature.endpoints = {
+        1: { profile_id: 0x0104, device_type: type, input_clusters: [6] },
+      };
+      entry(id, "switch." + id, "off", id, { device_class: "switch" });
+    }
+    entry("plug", "light.safe", "on", "Desk");
+    refresh();
+  });
+  const c = p.locator("sonoff-toolkit-snzb03p-card");
+  const targets = async () => {
+    await c.locator("#automation").click();
+    await c.locator("#actuator").waitFor();
+    return c.locator("#actuator option").evaluateAll((nodes) =>
+      nodes
+        .map((x) => x.value)
+        .filter(Boolean)
+        .sort(),
+    );
+  };
+  assert.deepEqual(await targets(), ["light.safe", "switch.plug"]);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((x) => x === "zha/devices")),
+    ["zha/devices"],
+  );
+  await c.locator("#automation").click();
+  await p.evaluate(() => {
+    const ws = h.callWS;
+    refresh({
+      devices: { ...h.devices },
+      callWS: async (q) => {
+        if (q.type === "zha/devices") throw Error("no signatures");
+        return ws(q);
+      },
+    });
+  });
+  assert.deepEqual(await targets(), ["light.safe"]);
+  await p.locator("#scope").selectOption("all");
+  const pump = p.locator('[data-entity="switch.pump"] .toggle');
+  await pump.waitFor({ state: "attached" });
+  assert.ok(await pump.isHidden());
 });

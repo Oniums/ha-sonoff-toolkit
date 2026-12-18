@@ -654,3 +654,43 @@ async def test_zha_radar_card_contract(zigpy_device_from_v2_quirk):
     send_frame(ep.sonoff_manufacturer, RESULT_FRAME)
     assert state.native_value == "Ended"
     assert entities["spatial_learning_countdown"].native_value == 0
+
+
+@pytest.mark.parametrize("outcome", ["delivery", "cancel", "reject"])
+async def test_learning_started_before_delivery_error(snzb06p24, outcome: str) -> None:
+    """An echoed Start and Result outrank late failure of the transport request."""
+    ep = snzb06p24.endpoints[1]
+    fc11 = ep.sonoff_manufacturer
+    local = ep.sonoff_presence_local
+
+    async def request(*args, **kwargs):
+        send_frame(fc11, STARTED_FRAME)
+        assert local.get(UI_STATE.id) == SpatialLearningUiState.Countdown
+        if outcome == "cancel":
+            raise asyncio.CancelledError
+        if outcome == "delivery":
+            raise DeliveryError("No confirmation")
+        return foundation.GENERAL_COMMANDS[
+            foundation.GeneralCommand.Default_Response
+        ].schema(command_id=4, status=foundation.Status.FAILURE)
+
+    try:
+        with (
+            mock.patch.object(ep, "request", request),
+            mock.patch("time.time", return_value=FRAME_SEQUENCE / 1000),
+        ):
+            if outcome == "reject":
+                await fc11.start_learning_now()
+            else:
+                with pytest.raises(
+                    asyncio.CancelledError if outcome == "cancel" else DeliveryError
+                ):
+                    await fc11.start_learning_now()
+        assert local.get(UI_STATE.id) == SpatialLearningUiState.Countdown
+        assert local.sequence == FRAME_SEQUENCE
+        send_frame(fc11, RESULT_FRAME)
+        assert local.get(UI_STATE.id) == SpatialLearningUiState.Ended
+        assert local.sequence is None
+    finally:
+        local._cancel_tasks()
+        await asyncio.sleep(0)

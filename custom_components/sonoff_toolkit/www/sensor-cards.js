@@ -1,3 +1,4 @@
+import { awaitResponse } from "./zigbee.js";
 import { localize } from "./locale.js";
 import { DeviceCard, register } from "./shared.js";
 import { chinese } from "./identity.js";
@@ -113,12 +114,18 @@ class SensorCard extends DeviceCard {
     this.problem = "";
     this.render();
     try {
-      await h.callService("number", "set_value", {
-        entity_id: e.entity_id,
-        value: input.valueAsNumber,
-      });
+      await awaitResponse(
+        h.callService("number", "set_value", {
+          entity_id: e.entity_id,
+          value: input.valueAsNumber,
+        }),
+      );
     } catch (err) {
-      if (this.pending === job) this.problem = err.message || String(err);
+      if (this.pending === job)
+        this.problem =
+          err?.name === "TimeoutError"
+            ? this.unconfirmed
+            : err?.message || String(err);
     } finally {
       if (this.pending === job) {
         this.pending = null;

@@ -1,6 +1,7 @@
 import { messages } from "./locale.js";
 // SNZB-09P dashboard card, distributed with Toolkit for SONOFF.
 import { DeviceCard, register } from "./shared.js";
+import { awaitResponse } from "./zigbee.js";
 const product = "SNZB-09P";
 (function registerCard() {
   const type = "sonoff-toolkit-snzb09p-card";
@@ -39,6 +40,8 @@ const product = "SNZB-09P";
       sound: "Sound",
       light: "Light",
       error: "Action failed",
+      unconfirmed:
+        "Alarm command unconfirmed. Check the siren before retrying.",
       working: "Sending…",
       renamed: "Configured device unavailable",
     },
@@ -65,6 +68,7 @@ const product = "SNZB-09P";
       sound: "报警声",
       light: "报警灯",
       error: "操作失败",
+      unconfirmed: "报警指令未确认，请先核实设备状态再重试。",
       working: "正在发送…",
       renamed: "所选设备不可用",
     },
@@ -144,7 +148,7 @@ const product = "SNZB-09P";
     };
     constructor() {
       super();
-      this.pending = new Set();
+      this.pending = new Map();
       this.$("#alarm").onclick = () => {
         const state = this.states.alarm_active;
         if (
@@ -192,7 +196,7 @@ const product = "SNZB-09P";
         throw Error("Invalid device ID");
       if (config.device !== this.deviceId) {
         this.confirming = false;
-        this.pending = new Set();
+        this.pending = new Map();
         this.error = "";
         this.$("details").open = false;
       }
@@ -202,6 +206,7 @@ const product = "SNZB-09P";
     disconnectedCallback() {
       super.disconnectedCallback();
       this.confirming = false;
+      this.pending.clear();
     }
     collect() {
       const hass = this._hass;
@@ -230,21 +235,27 @@ const product = "SNZB-09P";
         this.pending.has(key)
       )
         return;
-      const pending = this.pending;
-      pending.add(key);
+      const job = { action, entity: entity.entity_id };
+      this.pending.set(key, job);
       this.error = "";
       this.render();
       try {
-        await this._hass.callService(fields[key], action, {
-          entity_id: entity.entity_id,
-          ...data,
-        });
+        await awaitResponse(
+          this._hass.callService(fields[key], action, {
+            entity_id: entity.entity_id,
+            ...data,
+          }),
+        );
       } catch (err) {
-        if (pending === this.pending)
-          this.error = `${strings(this._hass).error} · ${err?.message || String(err)}`;
+        if (this.pending.get(key) === job) {
+          const t = strings(this._hass);
+          this.error = `${key === "alarm_active" ? t.unconfirmed : t.error} · ${err?.message || String(err)}`;
+        }
       } finally {
-        pending.delete(key);
-        this.render();
+        if (this.pending.get(key) === job) {
+          this.pending.delete(key);
+          this.render();
+        }
       }
     }
     renderDevice(active) {
@@ -256,6 +267,16 @@ const product = "SNZB-09P";
       const alarm = this.online ? s.alarm_active : null;
       const locked = this.preview || !this.online;
       const on = alarm?.state === "on";
+      // A reported active alarm must be stoppable even if the start call
+      // is still pending. Its eventual completion cannot unlock a newer stop.
+      for (const [key, job] of this.pending) {
+        if (
+          !this.online ||
+          s[key]?.entity_id !== job.entity ||
+          (key === "alarm_active" && on && job.action === "turn_on")
+        )
+          this.pending.delete(key);
+      }
       if (on || !binary(alarm) || this.confirming !== alarm.entity_id)
         this.confirming = false;
       this.$(".body").className =

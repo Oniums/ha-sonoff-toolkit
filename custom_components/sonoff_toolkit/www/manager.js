@@ -1,4 +1,6 @@
-import { showDeviceImage } from "./device-image.js";
+import { cloneDeviceIcon, showDeviceImage } from "./device-image.js";
+import { reviewRemoval } from "./removal.js";
+import { awaitResponse } from "./zigbee.js";
 import { localize } from "./locale.js";
 import { firmwarePage } from "./firmware.js";
 import { backup } from "./backup.js";
@@ -46,7 +48,7 @@ class Manager extends HTMLElement {
     const caption = t("设备管理", "Manage device");
     const close = button("×", () => this.close(), "", "close");
     close.setAttribute("aria-label", t("关闭", "Close"));
-    const art = owner.$("header > :is(svg,img)")?.cloneNode(true);
+    const art = cloneDeviceIcon(owner.$("header"));
     const header = el(
       "header",
       "",
@@ -72,7 +74,7 @@ class Manager extends HTMLElement {
       ),
       close,
     );
-    if (catalogId(d)) showDeviceImage(header, catalogId(d));
+    showDeviceImage(header, catalogId(d), d, h);
     this.nav = el("nav");
     this.tabs = {
       overview: [t("概览", "Overview"), overview],
@@ -162,6 +164,16 @@ class Manager extends HTMLElement {
   }
   fail(run, e) {
     if (this.run !== run || !this.valid()) return;
+    if (e?.name === "TimeoutError") {
+      this.tell(
+        this.t(
+          "请求超时，结果未确认，请先核对设备状态。",
+          "Request timed out. Check the device before trying again.",
+        ),
+        true,
+      );
+      return;
+    }
     this.tell(
       this.t("操作未完成。", "Request failed. ") +
         (e?.message || e?.body?.message || String(e)),
@@ -170,7 +182,9 @@ class Manager extends HTMLElement {
   }
   async info(run) {
     this.assert(run);
-    const data = await this.h.callWS({ type: "zha/device", ieee: this.ieee });
+    const data = await awaitResponse(
+      this.h.callWS({ type: "zha/device", ieee: this.ieee }),
+    );
     this.assert(run);
     if (
       data?.device_reg_id !== this.idAtOpen ||
@@ -212,7 +226,17 @@ class Manager extends HTMLElement {
     this.confirm.replaceChildren();
     this.returnFocus?.focus();
   }
-  review(run, label, description, send, remove = false, allowOffline = false) {
+  // Optional read-only checks run after confirmation, before the final
+  // device lookup. A failure discards this confirmation without sending.
+  review(
+    run,
+    label,
+    description,
+    send,
+    remove = false,
+    allowOffline = false,
+    preflight,
+  ) {
     this.assert(run);
     if (!this.confirm.hidden || this.busy) return;
     const { t } = this;
@@ -279,6 +303,10 @@ class Manager extends HTMLElement {
       cancel.disabled = accept.disabled = input.disabled = true;
       accept.textContent = t("处理中…", "Working…");
       try {
+        if (preflight) {
+          await preflight();
+          this.assert(run);
+        }
         // Check the registry-to-IEEE mapping again immediately before a radio operation.
         const data = this.ieee ? await this.info(run) : null;
         this.assert(run);
@@ -378,7 +406,9 @@ async function maintenance(m, run) {
         m.review(run, permit, warning, async (current) => {
           if (current.device_type?.toLowerCase() !== "router")
             throw Error(t("设备类型已变更。", "Device type changed."));
-          await m.h.callService("zha", "permit", { ieee, duration: 60 });
+          await awaitResponse(
+            m.h.callService("zha", "permit", { ieee, duration: 60 }),
+          );
           b.disabled = true;
           return t(
             "已请求允许加入 60 秒。请让新设备进入配对模式。",
@@ -401,34 +431,14 @@ async function maintenance(m, run) {
   if (!ieee && device.via_device_id) return;
   const remove = t("删除设备", "Remove device");
   const note = t(
-    "将从当前网络移除这台设备，关联自动化可能失效。再次使用需要重新配对。",
-    "Remove this device from the current network. Automations may stop working. Pair it again to restore access.",
+    "删除后需要重新配对。自动化会保留，重新配对后可能再次生效。请检查相关规则，包括模板中的引用。",
+    "Pair again to restore access. Existing automations can run again after pairing. Review them, including template references.",
   );
   action(
     "delete",
     remove,
     note,
-    (b) =>
-      m.review(
-        run,
-        remove,
-        note,
-        async () => {
-          if (ieee) await m.h.callService("zha", "remove", { ieee });
-          else
-            await m.h.callWS({
-              type: "config/device_registry/remove",
-              device_id: m.idAtOpen,
-            });
-          b.disabled = true;
-          return t(
-            "已提交删除请求。HA 确认移除后卡片会隐藏。",
-            "Removal requested. The card hides when HA confirms removal.",
-          );
-        },
-        true,
-        true,
-      ),
+    (b) => reviewRemoval(m, run, b, remove, note),
     "red",
   );
 }

@@ -11,7 +11,13 @@ import {
   hex,
   facts,
 } from "./management-ui.js";
-import { model, physicalId, connectionName, transport } from "./identity.js";
+import {
+  model,
+  physicalId,
+  connectionName,
+  transport,
+  ownerDevice,
+} from "./identity.js";
 const summary = (...pairs) =>
   el(
     "div",
@@ -115,7 +121,8 @@ async function overview(m, run) {
     );
   }
   const entities = Object.values(h.entities || {}).filter(
-    (e) => e.device_id === d.id && e.platform === transport(d),
+    (e) =>
+      ownerDevice(h, e.device_id)?.id === d.id && e.platform === transport(d),
   );
   const list = el(
     "details",
@@ -174,7 +181,11 @@ async function activity(m, run) {
   );
   span.value = "24";
   const ids = Object.values(h.entities || {})
-    .filter((e) => e.device_id === device.id)
+    .filter(
+      (e) =>
+        ownerDevice(h, e.device_id)?.id === device.id &&
+        e.platform === transport(device),
+    )
     .map((e) => e.entity_id);
   const list = el("div");
   let request = 0;
@@ -199,7 +210,7 @@ async function activity(m, run) {
         .filter((e) =>
           e.entity_id
             ? ids.includes(e.entity_id)
-            : !e.device_id || e.device_id === device.id,
+            : !e.device_id || ownerDevice(h, e.device_id)?.id === device.id,
         )
         .sort((a, b) => Number(b.when) - Number(a.when));
       if (!entries.length)

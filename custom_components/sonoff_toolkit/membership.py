@@ -12,10 +12,11 @@ CHANNEL = f"{DOMAIN}/departures"
 class Departures:
     """Keep HA registry IDs, never addresses or entity names, in the browser feed."""
 
-    def __init__(self, initial, publish):
+    def __init__(self, initial, publish, on_leave=None):
         self.ids = dict(initial)
         self.waiting = {}
         self.publish = publish
+        self.on_leave = on_leave
         self.gateway = None
         self.unsubs = []
 
@@ -52,6 +53,8 @@ class Departures:
         self.gateway = gateway
 
         def departed(event):
+            if self.on_leave is not None:
+                self.on_leave(event.ieee)
             device = gateway.devices.get(event.ieee)
             self.update(resolve(event.ieee), True, device.device if device else None)
 
@@ -84,7 +87,7 @@ class Departures:
         self.gateway = None
 
 
-async def async_track_departures(hass, entry):
+async def async_track_departures(hass, entry, *, on_leave=None):
     """Keep one set of radio listeners across browser sessions and ZHA reloads."""
     from homeassistant.components import websocket_api
     from homeassistant.components.zha.helpers import get_zha_gateway
@@ -115,7 +118,9 @@ async def async_track_departures(hass, entry):
         async_dispatcher_send(hass, CHANNEL)
 
     tracker = Departures(
-        {key: value for key, value in saved.items() if registry.async_get(key)}, publish
+        {key: value for key, value in saved.items() if registry.async_get(key)},
+        publish,
+        on_leave,
     )
 
     @callback

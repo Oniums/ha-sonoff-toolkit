@@ -105,7 +105,16 @@ function setup() {
             ? rows[1]
             : rows.find((r) => q.ieee === r.ieee);
         case "zha/devices":
-          return rows.slice(0, 4);
+          return rows
+            .slice(0, 4)
+            .filter((r) => !window.nodeGone || r.device_reg_id !== "node0");
+        case "config/device_registry/list":
+          return Object.values(h.devices);
+        case "config/entity_registry/list":
+          if (window.registryFailed) throw Error("Registry unavailable");
+          return Object.values(h.entities).concat(window.extraEntries || []);
+        case "search/related":
+          return { automation: window.related?.[q.item_id] || [] };
         case "zha/devices/clusters":
           return [
             { endpoint_id: 1, id: 3, name: "Identify", type: "out" },
@@ -426,6 +435,133 @@ test("viewing another neighbor never retargets maintenance, removal requires exa
     { ieee: target },
   ]);
   assert.equal(await p.locator("sonoff-toolkit-snzb06p24-card").count(), 2);
+});
+test("removal tracks ZHA, children and disabled entities beyond the card, preserves foreign entities and rules", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    h.devices.channel = {
+      id: "channel",
+      parent_device_id: "node0",
+      config_entry_id: "entry0",
+      name: "Left channel",
+      identifiers: [["zha", h.devices.node0.identifiers[0][1] + "-1"]],
+    };
+    window.extraEntries = [
+      {
+        id: "disabled",
+        entity_id: "sensor.hidden",
+        device_id: "channel",
+        disabled_by: "user",
+        platform: "zha",
+      },
+      {
+        id: "linked",
+        entity_id: "sensor.other",
+        device_id: "node0",
+        platform: "other",
+      },
+    ];
+    window.related = { node0: ["automation.old", "automation.channel"] };
+  });
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  await d.locator("#delete").click();
+  const impact = d.locator("#removal-impact");
+  await impact.locator("summary").click();
+  const text = await impact.innerText();
+  for (const ref of [
+    "Left channel",
+    "binary_sensor.motion0",
+    "sensor.hidden",
+    "sensor.other",
+    "automation.channel",
+  ])
+    assert.ok(text.includes(ref), text);
+  assert.equal(text.match(/automation.old/g)?.length, 1);
+  assert.equal(
+    await p.evaluate(
+      () =>
+        calls.find((q) => q.type === "search/related")
+          .include_disabled_entities,
+    ),
+    true,
+  );
+  await d.locator("#verify-id").fill("551200");
+  await d.locator("#confirm-action").click();
+  const report = p.locator("sonoff-toolkit-removal section");
+  await report.waitFor();
+  await p.evaluate(() => {
+    const devices = { ...h.devices },
+      entities = { ...h.entities };
+    delete devices.node0;
+    delete devices.channel;
+    delete entities["binary_sensor.motion0"];
+    extraEntries[1].device_id = null;
+    window.h = { ...h, devices, entities };
+    panel.hass = h;
+  });
+  await p.locator("sonoff-toolkit-manager").waitFor({ state: "detached" });
+  await report.locator("button.recheck").click();
+  assert.match(await report.innerText(), /ZHA.*1.*设备.*0.*实体.*1/);
+  assert.match(await report.innerText(), /sensor.hidden/);
+  await p.evaluate(() => {
+    window.nodeGone = true;
+    window.registryFailed = true;
+  });
+  await report.locator("button.recheck").click();
+  assert.match(await report.innerText(), /未能核实/);
+  await p.evaluate(() => {
+    window.registryFailed = false;
+    extraEntries.shift();
+  });
+  await report.locator("button.recheck").click();
+  await report.getByText(/已从 HA 移除/).waitFor();
+  assert.match(await report.innerText(), /实物退网/);
+  assert.deepEqual(await writes(p), [["zha", "remove", { ieee: target }]]);
+  assert.deepEqual(
+    await p.evaluate(() => extraEntries.map((e) => e.entity_id)),
+    ["sensor.other"],
+  );
+  await report.locator("button.dismiss").click();
+  assert.equal(await report.count(), 0);
+});
+test("lost removal reply only offers a read-only check and is cleared on disconnect", async (t) => {
+  const p = await demo(t);
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  await d.locator("#delete").click();
+  await d.locator("#verify-id").fill("551200");
+  await p.evaluate(() => {
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) =>
+      schedule(fn, ms === 15000 ? 20 : ms, ...args);
+    h.callService = (...args) => {
+      writes.push(args);
+      return new Promise(() => {});
+    };
+    const events = new EventTarget();
+    h.connection.addEventListener = events.addEventListener.bind(events);
+    h.connection.removeEventListener = events.removeEventListener.bind(events);
+    window.disconnect = () => events.dispatchEvent(new Event("disconnected"));
+  });
+  await d.locator("#confirm-action").click();
+  const report = p.locator("sonoff-toolkit-removal section");
+  await report.getByText(/未收到回执/).waitFor();
+  await d.waitFor({ state: "detached" });
+  await report.locator("button.recheck").click();
+  assert.deepEqual(await writes(p), [["zha", "remove", { ieee: target }]]);
+  await p.evaluate(() => disconnect());
+  await report.waitFor({ state: "detached" });
+});
+test("failed registry preflight blocks removal", async (t) => {
+  const p = await demo(t);
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  await p.evaluate(() => (window.registryFailed = true));
+  await d.locator("#delete").click();
+  await d.locator("#notice[role=alert]").waitFor();
+  assert.equal(await d.locator("#verify-id").count(), 0);
+  assert.deepEqual(await writes(p), []);
 });
 test("a manual card in preview, a changed identity and a departure during confirmation never send a request", async (t) => {
   const p = await demo(t);
@@ -832,4 +968,200 @@ test("only reviewed differences are restored and toggling cannot repeat a finish
   ]);
   assert.ok(await delay.isDisabled());
   assert.ok(await d.locator("#restore-settings").isDisabled());
+});
+
+test("removal requires a new confirmation after an impact or registration change", async (t) => {
+  const p = await demo(t);
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  const changes = [
+    () => {
+      window.related = { node0: ["automation.new"] };
+    },
+    () => {
+      window.related = { node0: ["automation.different"] };
+    },
+    () => {
+      window.extraEntries = [
+        {
+          device_id: "node0",
+          platform: "zha",
+          entity_id: "sensor.new",
+          disabled_by: "user",
+        },
+      ];
+    },
+    () => {
+      h.devices.channel = { id: "channel", parent_device_id: "node0" };
+    },
+    () => {
+      h.devices.node0.created_at = 42;
+    },
+  ];
+  for (const change of changes) {
+    await d.locator("#delete").click();
+    await d.locator("#verify-id").fill("551200");
+    await p.evaluate(change);
+    await d.locator("#confirm-action").click();
+    assert.deepEqual(await writes(p), []);
+    await d.locator("#notice[role=alert]").waitFor();
+    assert.match(await d.locator("#notice").innerText(), /变化|变更/);
+  }
+  await d.locator("#delete").click();
+  assert.match(
+    await d.locator("#removal-impact").textContent(),
+    /automation.different/,
+  );
+  await d.locator("#verify-id").fill("551200");
+  await d.locator("#confirm-action").click();
+  assert.deepEqual(await writes(p), [["zha", "remove", { ieee: target }]]);
+});
+
+test("removal monitor separates new registration from stale records and never sends a second removal", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const original = h.callWS;
+    h.callWS = async (q) => {
+      const result = await original(q);
+      if (q.type !== "zha/devices" || !window.newId) return result;
+      return result.map((row) =>
+        row.ieee === h.devices[newId].identifiers[0][1]
+          ? { ...row, device_reg_id: newId }
+          : row,
+      );
+    };
+  });
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  await d.locator("#delete").click();
+  await d.locator("#verify-id").fill("551200");
+  await d.locator("#confirm-action").click();
+  const report = p.locator("sonoff-toolkit-removal section");
+  await report.getByText(/仍待清理/).waitFor();
+  await p.evaluate(() => {
+    const devices = {
+      ...h.devices,
+      repaired: { ...h.devices.node0, id: "repaired" },
+    };
+    const entities = {
+      ...h.entities,
+      "binary_sensor.new": {
+        entity_id: "binary_sensor.new",
+        device_id: "repaired",
+        platform: "zha",
+      },
+    };
+    window.newId = "repaired";
+    delete devices.node0;
+    delete entities["binary_sensor.motion0"];
+    refresh({ devices, entities });
+  });
+  await report.locator(".recheck").click();
+  await report.getByText(/重新加入|重新配对/).waitFor();
+  assert.doesNotMatch(
+    await report.innerText(),
+    /仍待清理|已从 HA 移除|binary_sensor.new/,
+  );
+  assert.match(
+    await report.locator("a").getAttribute("href"),
+    /device\/repaired$/,
+  );
+  assert.deepEqual(await writes(p), [["zha", "remove", { ieee: target }]]);
+});
+
+test("a preserved HA registration ID can be removed and recreated between polls", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    h.connection.subscribeEvents = async (listener, type) => {
+      if (type !== "device_registry_updated") throw Error(type);
+      window.registryEvent = (action, device_id) =>
+        listener({ data: { action, device_id } });
+      return () => {
+        window.detached = true;
+      };
+    };
+    const original = h.callService;
+    h.callService = async (...args) => {
+      await original(...args);
+      for (const id of ["node1", "node0"]) {
+        window.registryEvent?.("remove", id);
+        window.registryEvent?.("create", id);
+      }
+    };
+  });
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  await d.locator("#delete").click();
+  await d.locator("#verify-id").fill("551200");
+  await d.locator("#confirm-action").click();
+  const report = p.locator("sonoff-toolkit-removal section");
+  await report.getByText(/重新加入/).waitFor();
+  assert.match(
+    await report.locator("a").getAttribute("href"),
+    /device\/node0$/,
+  );
+  assert.equal(await p.evaluate(() => window.detached), true);
+  assert.deepEqual(await writes(p), [["zha", "remove", { ieee: target }]]);
+});
+
+test("a timed out restore stops at the first uncertain write, even after a late reply", async (t) => {
+  const { p, d } = await backupDemo(t);
+  await p.clock.install();
+  await p.evaluate(() =>
+    refresh({
+      callService: (...args) => {
+        writes.push(args);
+        return new Promise((resolve) => {
+          window.late = resolve;
+        });
+      },
+    }),
+  );
+  await d.locator("#settings-source").selectOption("node1");
+  await d.locator("#restore-settings").click();
+  await d.locator("#confirm-action").click();
+  await p.waitForFunction(() => writes.length === 1);
+  await p.clock.fastForward(16000);
+  await d.locator("#notice[role=alert]").waitFor();
+  assert.match(await d.locator("#notice").textContent(), /未确认/);
+  await p.evaluate(() => late());
+  assert.ok(await d.locator("#restore-settings").isDisabled());
+  assert.deepEqual(await writes(p), [
+    ["number", "set_value", { entity_id: "number.delay0", value: 40 }],
+  ]);
+});
+
+test("cluster reads and confirmed writes recover from lost replies without repeating", async (t) => {
+  const p = await demo(t);
+  await p.clock.install();
+  await p.evaluate(() => {
+    const ws = h.callWS;
+    refresh({
+      callWS(q) {
+        if (q.type === "zha/devices/clusters/attributes/value")
+          return new Promise(() => {});
+        return ws(q);
+      },
+      callService(...args) {
+        writes.push(args);
+        return new Promise(() => {});
+      },
+    });
+  });
+  const d = await open(p);
+  await d.locator("#tab-clusters").click();
+  await d.locator("#filter").fill("0x0013");
+  await d.locator("#read").click();
+  await p.clock.fastForward(16000);
+  assert.ok(await d.locator("#read").isEnabled());
+  await d.locator("summary").click();
+  await d.locator("#value").fill("2");
+  await d.locator("#write").click();
+  await d.locator("#confirm-action").click();
+  await p.waitForFunction(() => writes.length === 1);
+  await p.clock.fastForward(16000);
+  await d.locator("#notice[role=alert]").waitFor();
+  assert.match(await d.locator("#notice").textContent(), /未确认/);
+  assert.ok(await d.locator("#write").isEnabled());
+  assert.equal((await writes(p)).length, 1);
 });

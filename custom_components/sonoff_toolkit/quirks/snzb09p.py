@@ -226,6 +226,8 @@ class SonoffSNZB09PFC11Cluster(CustomCluster):
     def __init__(self, *args, **kwargs):
         """Init."""
         super().__init__(*args, **kwargs)
+        self._alarm_revision = 0
+        self._confirmed_revision = 0
         self._update_attribute(ATTR_SONOFF_ALARM_ACTIVE, t.Bool(False))
 
     def _update_attribute(self, attrid, value):
@@ -239,20 +241,15 @@ class SonoffSNZB09PFC11Cluster(CustomCluster):
 
     def deserialize(self, data: bytes):
         """Deserialize cluster data and sync alarm switch state from reports."""
-        hdr, payload = foundation.ZCLHeader.deserialize(data)
-
+        hdr, payload = super().deserialize(data)
         if (
             hdr.frame_control.frame_type == foundation.FrameType.CLUSTER_COMMAND
+            and hdr.direction == foundation.Direction.Server_to_Client
             and hdr.command_id == CMD_SOUND_AND_LIGHT_ALARM_SETTINGS
+            and getattr(payload, "sub_command", None) == SUBCMD_ALARM_STATE_REPORT
         ):
-            payload_bytes = bytes(payload)
-            if (
-                len(payload_bytes) >= 2
-                and payload_bytes[0] == SUBCMD_ALARM_STATE_REPORT
-            ):
-                self._update_alarm_active_from_type(payload_bytes[1])
-
-        return super().deserialize(data)
+            self._update_alarm_active_from_type(payload.trigger)
+        return hdr, payload
 
     async def write_attributes(
         self, attributes: dict[str | int, Any], manufacturer: int | None = None
@@ -279,30 +276,52 @@ class SonoffSNZB09PFC11Cluster(CustomCluster):
                 SUBCMD_START_MANUAL_ALARM if alarm_switch_state else SUBCMD_STOP_ALARM
             )
 
+            # A state report or a newer command can arrive before this reply.
+            self._alarm_revision += 1
+            revision = self._alarm_revision
+            status = foundation.Status.FAILURE
             try:
-                await self.command(
+                response = await self.command(
                     CMD_SOUND_AND_LIGHT_ALARM_SETTINGS,
                     command_arg,
                     manufacturer=manufacturer or SONOFF_MANUFACTURER_CODE,
                 )
             except Exception:
-                records.append(
-                    foundation.WriteAttributesStatusRecord(
-                        foundation.Status.FAILURE,
-                        ATTR_SONOFF_ALARM_ACTIVE,
-                    )
-                )
+                self.debug("Alarm command did not complete", exc_info=True)
             else:
-                self._update_attribute(
-                    ATTR_SONOFF_ALARM_ACTIVE,
-                    t.Bool(alarm_switch_state),
-                )
-                records.append(
-                    foundation.WriteAttributesStatusRecord(
-                        foundation.Status.SUCCESS,
-                        ATTR_SONOFF_ALARM_ACTIVE,
-                    )
-                )
+                # zigpy resolves a default response even on explicit rejection.
+                if getattr(
+                    response, "command_id", None
+                ) == CMD_SOUND_AND_LIGHT_ALARM_SETTINGS and isinstance(
+                    getattr(response, "status", None), foundation.Status
+                ):
+                    status = response.status
+                    if (
+                        status == foundation.Status.SUCCESS
+                        and revision > self._confirmed_revision
+                    ):
+                        # A newer request can still fail. Only a confirmed
+                        # command or a device report supersedes this reply.
+                        self._confirmed_revision = revision
+                        self._update_attribute(
+                            ATTR_SONOFF_ALARM_ACTIVE, t.Bool(alarm_switch_state)
+                        )
+                elif (
+                    getattr(response, "sub_command", None) == SUBCMD_ALARM_STATE_REPORT
+                ):
+                    # A matching report may satisfy zigpy's pending request.
+                    # deserialize() already applied the actual state.
+                    reported = getattr(response, "trigger", None)
+                    if reported in (
+                        ALARM_STATE_OFF,
+                        ALARM_STATE_MANUAL,
+                        ALARM_STATE_SCENE,
+                    ):
+                        if (reported != ALARM_STATE_OFF) == alarm_switch_state:
+                            status = foundation.Status.SUCCESS
+            records.append(
+                foundation.WriteAttributesStatusRecord(status, ATTR_SONOFF_ALARM_ACTIVE)
+            )
 
         if real_attributes:
             real_res = await super().write_attributes(real_attributes, manufacturer)
@@ -318,8 +337,12 @@ class SonoffSNZB09PFC11Cluster(CustomCluster):
 
         return [records]
 
-    def _update_alarm_active_from_type(self, alarm_type: int) -> None:
+    def _update_alarm_active_from_type(self, alarm_type: int | None) -> None:
         """Sync the virtual alarm switch from device reports."""
+        if alarm_type not in (ALARM_STATE_OFF, ALARM_STATE_MANUAL, ALARM_STATE_SCENE):
+            return
+        self._alarm_revision += 1
+        self._confirmed_revision = self._alarm_revision
         self._update_attribute(
             ATTR_SONOFF_ALARM_ACTIVE,
             t.Bool(alarm_type in (ALARM_STATE_MANUAL, ALARM_STATE_SCENE)),

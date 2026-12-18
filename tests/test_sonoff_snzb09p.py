@@ -1,9 +1,14 @@
 """Tests for the SONOFF SNZB-09P quirk."""
 
+import asyncio
+from contextvars import ContextVar
 from unittest.mock import AsyncMock
 
 import pytest
+from zha.application.helpers import write_attributes_safe
+from zha.exceptions import ZHAException
 from zha.quirks import QUIRK_REGISTRY_ENTRY_ATTR
+import zigpy.types as t
 from zigpy.exceptions import DeliveryError
 from zigpy.zcl import ClusterType, foundation
 from zigpy.zcl.clusters.general import PowerConfiguration
@@ -30,6 +35,15 @@ from custom_components.sonoff_toolkit.quirks.snzb09p import (
     PowerSupplyMode,
     SonoffSNZB09PFC11Cluster,
 )
+
+
+def _reply(
+    status=foundation.Status.SUCCESS, command=CMD_SOUND_AND_LIGHT_ALARM_SETTINGS
+):
+    """Use the default response zigpy returns even when the device rejects a command."""
+    return foundation.GENERAL_COMMANDS[
+        foundation.GeneralCommand.Default_Response
+    ].schema(command_id=command, status=status)
 
 
 def test_alarm_sound_type_values() -> None:
@@ -138,7 +152,7 @@ async def test_alarm_active_write(
     device = _create_device(zigpy_device_from_v2_quirk, firmware_version)
     cluster = device.endpoints[1].sonoff_manufacturer
     assert isinstance(cluster, SonoffSNZB09PFC11Cluster)
-    cluster.command = AsyncMock()
+    cluster.command = AsyncMock(return_value=_reply())
 
     (records,) = await cluster.write_attributes({"alarm_active": enabled})
 
@@ -182,6 +196,27 @@ def test_alarm_state_report(
     )
 
     assert bool(cluster.get(ATTR_SONOFF_ALARM_ACTIVE)) is expected_active
+
+
+@pytest.mark.parametrize("trigger", [None, 0xFF, ALARM_STATE_OFF, ALARM_STATE_SCENE])
+async def test_alarm_report_as_response(zigpy_device_from_v2_quirk, trigger) -> None:
+    """A report can complete a request. The device state wins over the requested one."""
+    cluster = (
+        _create_device(zigpy_device_from_v2_quirk).endpoints[1].sonoff_manufacturer
+    )
+    frame = bytes([0x1D, 0x86, 0x12, 1, CMD_SOUND_AND_LIGHT_ALARM_SETTINGS, 4])
+
+    async def reply(*args, **kwargs):
+        return cluster.deserialize(
+            frame if trigger is None else frame + bytes([trigger])
+        )[1]
+
+    cluster.command = reply
+    (records,) = await cluster.write_attributes({"alarm_active": True})
+    assert (records[0].status == foundation.Status.SUCCESS) == (
+        trigger == ALARM_STATE_SCENE
+    )
+    assert bool(cluster.get(ATTR_SONOFF_ALARM_ACTIVE)) == (trigger == ALARM_STATE_SCENE)
 
 
 @pytest.mark.parametrize("power_report_first", (False, True))
@@ -288,7 +323,7 @@ async def test_configuration_write(
     device = _create_device(zigpy_device_from_v2_quirk)
     cluster = device.endpoints[1].sonoff_manufacturer
     cluster.update_attribute(ATTR_SONOFF_ALARM_VOLUME_LEVEL, 1)
-    cluster.command = AsyncMock()
+    cluster.command = AsyncMock(return_value=_reply())
     volume_status = (
         foundation.Status.INVALID_VALUE
         if volume_rejected
@@ -339,3 +374,172 @@ async def test_configuration_write(
         ATTR_SONOFF_ALARM_VOLUME_LEVEL: 2,
         ATTR_SONOFF_ALARM_DURATION: 10,
     }
+
+
+@pytest.mark.parametrize("version", [0x1108, 0x1109])
+@pytest.mark.parametrize("start", [True, False])
+@pytest.mark.parametrize(
+    "status",
+    [
+        foundation.Status.SUCCESS,
+        foundation.Status.FAILURE,
+        foundation.Status.UNSUP_CLUSTER_COMMAND,
+    ],
+)
+async def test_alarm_default_response_through_zha(
+    zigpy_device_from_v2_quirk, version, start, status
+) -> None:
+    """Exercise ZHA writes and zigpy reply matching with only the radio mocked."""
+    device = _create_device(zigpy_device_from_v2_quirk, version)
+    # ZHA passes UNDEFINED to select the descriptor's manufacturer code.
+    # The shared radio fixture uses a placeholder for all vendors.
+    device.node_desc = device.node_desc.replace(
+        manufacturer_code=SONOFF_MANUFACTURER_CODE
+    )
+    device.application._packet_priority_var = ContextVar("priority", default=0)
+    endpoint = device.endpoints[1]
+    endpoint.profile_id = 0x0104
+    cluster = endpoint.sonoff_manufacturer
+    cluster.update_attribute(ATTR_SONOFF_ALARM_ACTIVE, not start)
+
+    async def radio(**request):
+        sent, _ = foundation.ZCLHeader.deserialize(request["data"])
+        header = foundation.ZCLHeader.general(
+            tsn=sent.tsn,
+            command_id=foundation.GeneralCommand.Default_Response,
+            manufacturer=sent.manufacturer,
+            direction=foundation.Direction.Server_to_Client,
+        )
+        body = _reply(status, sent.command_id)
+        device.packet_received(
+            t.ZigbeePacket(
+                profile_id=endpoint.profile_id,
+                src_ep=1,
+                dst_ep=1,
+                cluster_id=cluster.cluster_id,
+                tsn=sent.tsn,
+                data=t.SerializableBytes(header.serialize() + body.serialize()),
+            )
+        )
+
+    device.application.request = AsyncMock(side_effect=radio)
+    async with asyncio.timeout(2):
+        if status == foundation.Status.SUCCESS:
+            await write_attributes_safe(cluster, {"alarm_active": start})
+        else:
+            with pytest.raises(ZHAException, match=status.name):
+                await write_attributes_safe(cluster, {"alarm_active": start})
+    device.application.request.assert_awaited_once()
+    request = device.application.request.await_args.kwargs
+    sent, payload = foundation.ZCLHeader.deserialize(request["data"])
+    assert (
+        request["expect_reply"]
+        and sent.command_id == CMD_SOUND_AND_LIGHT_ALARM_SETTINGS
+    )
+    assert sent.manufacturer == SONOFF_MANUFACTURER_CODE
+    assert payload[0] == (SUBCMD_START_MANUAL_ALARM if start else SUBCMD_STOP_ALARM)
+    assert bool(cluster.get(ATTR_SONOFF_ALARM_ACTIVE)) == (
+        start if status == foundation.Status.SUCCESS else not start
+    )
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize(
+    "response",
+    [
+        _reply(foundation.Status.FAILURE),
+        _reply(foundation.Status.UNSUP_CLUSTER_COMMAND),
+        _reply(command=0x10),
+        None,
+    ],
+)
+async def test_rejected_or_unconfirmed_alarm_preserves_state(
+    zigpy_device_from_v2_quirk, enabled, response
+) -> None:
+    """A non-exceptional return from zigpy is not itself an acknowledgement."""
+    cluster = (
+        _create_device(zigpy_device_from_v2_quirk).endpoints[1].sonoff_manufacturer
+    )
+    cluster.update_attribute(ATTR_SONOFF_ALARM_ACTIVE, not enabled)
+    cluster.command = AsyncMock(return_value=response)
+    (records,) = await cluster.write_attributes({"alarm_active": enabled})
+    assert records[0].status != foundation.Status.SUCCESS
+    assert records[0].attrid == ATTR_SONOFF_ALARM_ACTIVE
+    assert bool(cluster.get(ATTR_SONOFF_ALARM_ACTIVE)) is not enabled
+
+
+async def test_late_start_ack_cannot_override_stop(zigpy_device_from_v2_quirk) -> None:
+    """A device report and a subsequent stop take precedence over an older reply."""
+    cluster = (
+        _create_device(zigpy_device_from_v2_quirk).endpoints[1].sonoff_manufacturer
+    )
+    waiting = asyncio.Event()
+    reply = asyncio.Event()
+
+    async def delayed(_command, operation, **kwargs):
+        if operation == SUBCMD_START_MANUAL_ALARM:
+            waiting.set()
+            await reply.wait()
+        return _reply()
+
+    cluster.command = delayed
+    start = asyncio.create_task(cluster.write_attributes({"alarm_active": True}))
+    await asyncio.wait_for(waiting.wait(), 1)
+    cluster._update_alarm_active_from_type(ALARM_STATE_MANUAL)
+    await cluster.write_attributes({"alarm_active": False})
+    reply.set()
+    await start
+    assert not cluster.get(ATTR_SONOFF_ALARM_ACTIVE)
+    cluster._update_alarm_active_from_type(ALARM_STATE_SCENE)
+    cluster._update_alarm_active_from_type(0xFF)
+    assert cluster.get(ATTR_SONOFF_ALARM_ACTIVE)
+
+
+@pytest.mark.parametrize("reported", [None, ALARM_STATE_OFF, ALARM_STATE_MANUAL])
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("reply_first", [True, False])
+@pytest.mark.parametrize("rejected", [True, False])
+async def test_overlapping_alarm_writes(
+    zigpy_device_from_v2_quirk,
+    first: bool,
+    reply_first: bool,
+    rejected: bool,
+    reported: int | None,
+) -> None:
+    """Only successful commands supersede earlier successes, in issue order."""
+    cluster = (
+        _create_device(zigpy_device_from_v2_quirk).endpoints[1].sonoff_manufacturer
+    )
+    cluster.update_attribute(ATTR_SONOFF_ALARM_ACTIVE, not first)
+    pending = [asyncio.get_running_loop().create_future() for _ in range(2)]
+    entered = [asyncio.Event(), asyncio.Event()]
+
+    async def delayed(_command, operation, **kwargs):
+        index = int((operation == SUBCMD_START_MANUAL_ALARM) != first)
+        entered[index].set()
+        return await pending[index]
+
+    cluster.command = delayed
+    jobs = []
+    async with asyncio.timeout(2):
+        for index, value in enumerate((first, not first)):
+            jobs.append(
+                asyncio.create_task(
+                    write_attributes_safe(cluster, {"alarm_active": value})
+                )
+            )
+            await entered[index].wait()
+        if reported is not None:
+            cluster._update_alarm_active_from_type(reported)
+        for index in (0, 1) if reply_first else (1, 0):
+            if index and rejected:
+                pending[index].set_result(_reply(foundation.Status.FAILURE))
+                with pytest.raises(ZHAException):
+                    await jobs[index]
+            else:
+                pending[index].set_result(_reply())
+                await jobs[index]
+    expected = first if rejected else not first
+    if reported is not None:
+        expected = reported != ALARM_STATE_OFF
+    assert bool(cluster.get(ATTR_SONOFF_ALARM_ACTIVE)) == expected

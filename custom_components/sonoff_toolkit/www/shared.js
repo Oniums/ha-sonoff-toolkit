@@ -10,6 +10,7 @@ import {
   deviceLabel,
   isDevice,
   identity,
+  ownerDevice,
   physicalId,
 } from "./identity.js";
 import "./links.js";
@@ -237,10 +238,28 @@ class DeviceCard extends MembershipElement {
       isDevice(h?.devices?.[this.deviceId], this.constructor.product, h) &&
       ref &&
       !ref.disabled_by &&
-      ref.device_id === this.deviceId &&
+      !h.devices[ref.device_id]?.disabled_by &&
+      ownerDevice(h, ref.device_id)?.id === this.deviceId &&
       this.entries.includes(ref) &&
       h.states[entity.entity_id] === entity &&
       entity.state !== "unavailable"
+    );
+  }
+  // Request tokens belong to the issuing session. A late reply must not
+  // unlock a newer write, including one to the same entity after reconnect.
+  clearPending() {
+    if (this.pending instanceof Map) this.pending.clear();
+    else this.pending = null;
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.clearPending();
+  }
+  get unconfirmed() {
+    return localize(
+      this._hass,
+      "未确认操作结果，请先核对设备状态。",
+      "Result unconfirmed. Check the device before trying again.",
     );
   }
   setPresence(element, state) {
@@ -297,6 +316,7 @@ class DeviceCard extends MembershipElement {
       this.account !== h.user?.id ||
       (this.online && h.connection?.connected === false)
     ) {
+      this.clearPending();
       this.confirming = false;
       this.cancel?.();
       this.stopWaiting?.();
@@ -323,6 +343,7 @@ class DeviceCard extends MembershipElement {
     const tools = this.$("sonoff-toolkit-links");
     tools.update(h, active && !this.preview ? d : null, this.left);
     if (!active || this.preview) {
+      this.clearPending();
       this.confirming = false;
       this.cancel?.();
       this.stopWaiting?.();

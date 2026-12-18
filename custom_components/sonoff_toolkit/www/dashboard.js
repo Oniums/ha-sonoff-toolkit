@@ -4,6 +4,7 @@ import "./entity-card.js";
 import { chinese, transport, cardKey, catalogId, ieee } from "./identity.js";
 import { requestProfiles } from "./zigbee.js";
 import { localize } from "./locale.js";
+import { onlinePictures, setOnlinePictures } from "./device-image.js";
 import "./sensor-cards.js";
 import "./snzb09p-card.js";
 import "./snzb06p24-card.js";
@@ -70,6 +71,9 @@ class DeviceList extends MembershipElement {
  :host{display:block;min-width:0}:host([hidden]),[hidden]{display:none!important}
  ${scopeCss}
  .scope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;max-width:var(--limit);margin:0 auto 12px;font-size:14px}
+ .pictures{display:flex;align-items:center;gap:8px;max-width:var(--limit);margin:0 auto 12px;font-size:14px;line-height:1.4;cursor:pointer}
+ .pictures input{flex:none;width:18px;height:18px;accent-color:var(--primary-color)}
+ .pictures small{display:block;color:var(--secondary-text-color,#56667c)}
  main{display:grid;gap:${gap}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
  main>*{min-width:0}
  :host([panel]) main{margin:auto;max-width:var(--limit)}
@@ -108,7 +112,16 @@ class DeviceList extends MembershipElement {
       const row = document.createElement("label");
       row.className = "scope";
       row.append(document.createElement("span"), this.selector);
-      this.grid.before(row);
+      const pictures = document.createElement("label");
+      pictures.className = "pictures";
+      pictures.innerHTML =
+        '<input type="checkbox" id="pictures"><span><span></span><small></small></span>';
+      this.pictures = pictures.querySelector("input");
+      this.pictures.onchange = () => {
+        setOnlinePictures(this._hass, this.pictures.checked);
+        for (const card of this.cards.values()) card.refreshPicture?.();
+      };
+      this.grid.before(row, pictures);
       this.selector.onchange = () => {
         this.scope = this.selector.value;
         if (this.storageKey)
@@ -136,6 +149,19 @@ class DeviceList extends MembershipElement {
     this.selector.value = this.scope;
     this.selector.previousElementSibling.textContent =
       this.selector.getAttribute("aria-label");
+    const pictures = this.pictures.parentElement;
+    pictures.hidden = this.scope === "sonoff" || !h.user?.id;
+    this.pictures.checked = onlinePictures(h);
+    pictures.querySelector("span span").textContent = localize(
+      h,
+      "加载其他品牌的设备图片",
+      "Load pictures for other brands",
+    );
+    pictures.querySelector("small").textContent = localize(
+      h,
+      "匹配成功后从 GitHub 加载图片，GitHub 可见你的 IP 地址和设备型号。",
+      "GitHub sees your IP address and the model of each matched device.",
+    );
   }
   accepts(d) {
     if (!d || this.left.has(d.id) || this.suspended || !cardKey(d, this._hass))

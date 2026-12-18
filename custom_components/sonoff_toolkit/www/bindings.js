@@ -112,7 +112,7 @@ class BindingView extends HTMLElement {
     this.session = null;
     this.job = null;
   }
-  async start(h, valid, focusId = null, knownDevices = null) {
+  async start(h, valid, focusId = null, knownDevices = null, left = new Set()) {
     const session = (this.session = {});
     this.valid = () => this.session === session && this.isConnected && valid();
     this.focusId = key(focusId);
@@ -175,6 +175,7 @@ class BindingView extends HTMLElement {
           .filter(
             (d) =>
               d.ieee &&
+              !left.has(d.device_reg_id) &&
               !d.is_green_power &&
               /^(?:[a-f0-9]{2}:){7}[a-f0-9]{2}$/i.test(d.ieee),
           )
@@ -527,15 +528,14 @@ export function updateBindings(list, block) {
     !list.suspended &&
     h.connection?.connected !== false &&
     [...list.cards.keys()].some((id) => ieee(h.devices[id]));
-  const changed = block.context?.some(
-    (v, i) => v !== [h.connection, h.user?.id, h.language, h.devices][i],
-  );
+  const context = [h.connection, h.user?.id, h.language, h.devices, list.left];
+  const changed = block.context?.some((v, i) => v !== context[i]);
   block.hidden = !enabled;
   if (!enabled || changed) {
     block.open = false;
     block.querySelector("sonoff-toolkit-bindings")?.remove();
   }
-  block.context = [h.connection, h.user?.id, h.language, h.devices];
+  block.context = context;
   block.querySelector("summary").textContent = localize(
     h,
     "Zigbee 绑定总览",
@@ -549,6 +549,9 @@ export function updateBindings(list, block) {
     view.start(
       list._hass,
       () => block.open && !block.hidden && list.isConnected,
+      null,
+      null,
+      list.left,
     );
   };
 }

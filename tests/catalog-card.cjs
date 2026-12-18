@@ -456,3 +456,36 @@ test("inching ignores stale confirmation and never reuses a form across devices"
   await p.evaluate(() => (manual.preview = true));
   assert.equal(await form.count(), 0);
 });
+
+test("inching unlocks after a lost reply without resetting or replaying the form", async (t) => {
+  const p = await setup(t);
+  await p.clock.install();
+  await p.evaluate(() => {
+    const id = add("ZBMicro", "zha", "USB");
+    entry(id, "switch." + id, "on", "USB");
+    window.calls = [];
+    window.confirm = () => true;
+    refresh({
+      services: { sonoff_toolkit: { set_inching: {} } },
+      callService: (...args) => {
+        calls.push(args);
+        return new Promise((resolve) => {
+          window.late = resolve;
+        });
+      },
+    });
+  });
+  const form = p.locator("#inching:visible");
+  await form.locator("summary").click();
+  await form.locator("[name=mode]").selectOption("off");
+  const seconds = form.locator("[name=seconds]");
+  await seconds.fill("30");
+  await form.locator("button").click();
+  await p.waitForFunction(() => calls.length === 1);
+  await p.clock.fastForward(16000);
+  assert.equal(await form.locator("button").isEnabled(), true);
+  await p.evaluate(() => late());
+  assert.match(await form.locator("output").textContent(), /未确认/);
+  assert.equal(await seconds.inputValue(), "30");
+  assert.equal(await p.evaluate(() => calls.length), 1);
+});

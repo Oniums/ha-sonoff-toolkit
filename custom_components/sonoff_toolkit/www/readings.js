@@ -1,24 +1,27 @@
 import { localize } from "./locale.js";
-import { catalogId, transport } from "./identity.js";
+import { catalogId, ownerDevice, transport } from "./identity.js";
 // HA replaces the registry when entity membership changes. Share the index across
 // auto and manual cards, but never combine entities from different platforms.
 const indexes = new WeakMap();
 function deviceEntries(h, d, disabled = false) {
   const registry = h.entities,
     platform = transport(d);
-  if (!registry || !platform) return [];
-  if (!indexes.has(registry)) {
+  if (!registry || !platform || !h.devices) return [];
+  // Changing a child link or disabling a channel need not change h.entities.
+  if (indexes.get(registry)?.devices !== h.devices) {
     const byDevice = new Map();
     for (const ref of Object.values(registry)) {
       if (!ref.device_id) continue;
-      const key = `${ref.platform}:${ref.device_id}:${!!ref.disabled_by}`;
+      const owner = ownerDevice(h, ref.device_id);
+      if (!owner || h.devices[ref.device_id]?.disabled_by) continue;
+      const key = `${ref.platform}:${owner.id}:${!!ref.disabled_by}`;
       if (!byDevice.has(key)) byDevice.set(key, []);
       byDevice.get(key).push(ref);
     }
-    indexes.set(registry, byDevice);
+    indexes.set(registry, { devices: h.devices, byDevice });
   }
   const entries =
-    indexes.get(registry).get(`${platform}:${d.id}:${disabled}`) || [];
+    indexes.get(registry).byDevice.get(`${platform}:${d.id}:${disabled}`) || [];
   return catalogId(d) ? entries : entries.filter((ref) => !ref.hidden_by);
 }
 

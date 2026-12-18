@@ -1,5 +1,6 @@
 // The device accepts a complete setting. There is no readback, so the form
 // starts blank and never presents an old submission as the device state.
+import { awaitResponse } from "./zigbee.js";
 import { deviceLabel, model, physicalId, transport } from "./identity.js";
 import { localize } from "./locale.js";
 
@@ -156,7 +157,9 @@ export function showInching(card, d) {
     submit.disabled = true;
     output.textContent = "";
     try {
-      await card._hass.callService("sonoff_toolkit", "set_inching", data);
+      await awaitResponse(
+        card._hass.callService("sonoff_toolkit", "set_inching", data),
+      );
       if (card.inchingJob === job) {
         form.reset();
         output.textContent = t(
@@ -167,8 +170,10 @@ export function showInching(card, d) {
     } catch (err) {
       if (card.inchingJob === job)
         output.textContent =
-          err.message ||
-          t("未确认，请检查设备。", "Not confirmed. Check the device.");
+          err?.name === "TimeoutError"
+            ? card.unconfirmed
+            : err?.message ||
+              t("未确认，请检查设备。", "Not confirmed. Check the device.");
     } finally {
       if (card.inchingJob === job) {
         card.inchingJob = null;

@@ -89,12 +89,20 @@ class BindingTables:
 
     snapshots: dict[str, tuple[Any, dict]] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    _reading: str | None = None
+
+    def forget(self, ieee: Any) -> None:
+        """Invalidate this source even if ZHA reuses the object on rejoin."""
+        key = str(ieee)
+        self.snapshots.pop(key, None)
+        if self._reading == key:
+            self._reading = None
 
     def current(self, gateway: Any) -> dict[str, dict]:
         """Evict removed and rejoined devices, including after a gateway reload."""
         live = {str(key): value for key, value in gateway.devices.items()}
         for key, (owner, _) in list(self.snapshots.items()):
-            if live.get(key) is not owner:
+            if live.get(key) is not owner or not owner.on_network:
                 del self.snapshots[key]
         return {key: snapshot for key, (_, snapshot) in self.snapshots.items()}
 
@@ -106,6 +114,7 @@ class BindingTables:
         if self.lock.locked():
             return {**result, "error": "busy"}
         async with self.lock:
+            self._reading = key
             try:
                 if not source.available or not source.on_network:
                     raise TableError("offline")
@@ -117,6 +126,12 @@ class BindingTables:
                 result["error"] = "timeout"
             except (ZigbeeException, ValueError, TypeError, AttributeError, OSError):
                 result["error"] = "failed"
+            finally:
+                departed = self._reading != key or not source.on_network
+                self._reading = None
+            if departed:
+                self.forget(source.ieee)
+                return {"error": "offline"}
             self.snapshots[key] = (source, result)
             return result
 

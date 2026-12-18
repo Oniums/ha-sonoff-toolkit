@@ -33,6 +33,34 @@ function model(d) {
   return raw;
 }
 const ieee = (d) => d?.identifiers?.find(([domain]) => domain === "zha")?.[1];
+/** Resolve a channel only through HA's explicit ZHA parent link. A bridge
+ * (via_device_id) is never the owner. Reject stale links after re-pairing. */
+function ownerDevice(h, id) {
+  const d = h.devices?.[id];
+  if (!d?.parent_device_id || !ieee(d)) return d;
+  const parent = h.devices[d.parent_device_id];
+  const address = ieee(parent)?.toLowerCase();
+  if (
+    !address ||
+    parent.parent_device_id ||
+    parent.config_entry_id !== d.config_entry_id ||
+    !ieee(d)
+      .toLowerCase()
+      .startsWith(address + "-")
+  )
+    return;
+  return parent;
+}
+
+/** Label split outputs using HA's user name or channel name, even for
+ * identical relay descriptions on the same physical wall switch. */
+function entityLabel(h, e) {
+  const ref = h.entities[e.entity_id];
+  const d = h.devices?.[ref?.device_id];
+  const name = e.attributes.friendly_name || ref?.name || e.entity_id;
+  const channel = d?.parent_device_id && (d.name_by_user || d.name);
+  return channel && !name.includes(channel) ? channel + " · " + name : name;
+}
 const nameOf = (d) => d.name_by_user || d.name || d.model || d.id;
 const transport = (d) =>
   ieee(d)
@@ -74,6 +102,7 @@ function cardKey(d, h) {
   const via = transport(d);
   if (
     !via ||
+    d.parent_device_id ||
     d.disabled_by ||
     d.entry_type === "service" ||
     (via === "zha" && isCoordinator(h, d))
@@ -102,7 +131,9 @@ const candidates = (h, product) =>
 const shortIds = new WeakMap();
 function uniqueId(h, d) {
   if (!shortIds.has(h.devices)) {
-    const all = Object.values(h.devices).filter(transport);
+    const all = Object.values(h.devices).filter(
+      (x) => !x.parent_device_id && transport(x),
+    );
     const key = (x) => physicalId(x).replaceAll(":", "").toUpperCase();
     const counts = new Map();
     for (const x of all) {
@@ -158,11 +189,13 @@ const deviceLabel = (h, d) =>
 function selectable(h, id, left) {
   const state = h.states[id],
     ref = h.entities[id],
-    d = h.devices[ref?.device_id];
+    d = ownerDevice(h, ref?.device_id);
   return (
     !!state &&
     state.state !== "unavailable" &&
     !ref?.disabled_by &&
+    !ref?.hidden_by &&
+    !h.devices[ref?.device_id]?.disabled_by &&
     (!ref?.device_id || (!!d && !d.disabled_by && !left.has(d.id)))
   );
 }
@@ -175,6 +208,8 @@ function unchanged(before, h, id, left) {
     ["device_id", "id", "platform", "translation_key", "entity_category"].every(
       (key) => a?.[key] === b?.[key],
     ) &&
+    ownerDevice(before, a?.device_id)?.id ===
+      ownerDevice(h, b?.device_id)?.id &&
     physicalId(before.devices[a?.device_id]) ===
       physicalId(h.devices[b?.device_id]) &&
     before.states[id]?.attributes.device_class ===
@@ -182,6 +217,8 @@ function unchanged(before, h, id, left) {
   );
 }
 export {
+  ownerDevice,
+  entityLabel,
   catalogId,
   cardKey,
   connectionName,

@@ -128,13 +128,11 @@ class SonoffSNZB06P24FC11Cluster(CustomCluster):
                 **kwargs,
             )
         except (Exception, asyncio.CancelledError):
-            if local.sequence == sequence:
-                local.learning_finished(SpatialLearningUiState.Failed)
+            local.request_failed(sequence)
             raise
 
         if getattr(response, "status", Status.SUCCESS) != Status.SUCCESS:
-            if local.sequence == sequence:
-                local.learning_finished(SpatialLearningUiState.Failed)
+            local.request_failed(sequence)
         return response
 
     def handle_cluster_request(
@@ -301,6 +299,11 @@ class SonoffSNZB06P24LocalCluster(LocalDataCluster):
             SpatialLearningUiState.Start,
         )
         self._timeout_task = asyncio.create_task(self._timeout(60))
+
+    def request_failed(self, sequence: int) -> None:
+        """End only an unconfirmed start. A matching Started frame takes precedence."""
+        if self.sequence == sequence and self._countdown_task is None:
+            self.learning_finished(SpatialLearningUiState.Failed)
 
     def learning_started(self, duration: int) -> None:
         """Use the first announced duration. Ignore retransmitted starts."""

@@ -92,6 +92,12 @@ export function catalogModel(d, mqtt) {
 export function quickControl(group, ref) {
   return (
     ["plug", "switch", "dimmer"].includes(group) &&
+    !ref.disabled_by &&
+    !ref.hidden_by &&
+    (!ref.translation_key ||
+      ["switch", "relay", "outlet", "on_off", "light"].includes(
+        ref.translation_key,
+      )) &&
     !ref.entity_category &&
     /^(switch|light)\./.test(ref.entity_id)
   );

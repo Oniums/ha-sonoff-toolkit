@@ -606,6 +606,15 @@ test("network binding reads require confirmation, skip offline devices and stop 
   assert.match(await other.locator("#coverage").textContent(), /4 \/ 5/);
   await v.locator("#sources summary").click();
   assert.match(await v.locator("#sources").textContent(), /离线/);
+  await p.evaluate(() => depart(["second"]));
+  await v.waitFor({ state: "detached" });
+  await block.locator(":scope > summary").click();
+  await v.locator("#scan").click();
+  await v.locator("#stop").waitFor({ state: "hidden" });
+  assert.deepEqual(
+    await p.evaluate(() => radio().slice(5)),
+    addresses.filter((_, i) => i !== 1),
+  );
   await p.evaluate(() => refresh({ user: { is_admin: false } }));
   assert.equal(await block.isVisible(), false);
   assert.deepEqual(await p.evaluate(() => writes), []);
@@ -669,6 +678,33 @@ async function mapData(p) {
   await v.locator("#graph .wire").first().waitFor();
   return v;
 }
+
+test("binding graph uses the same photos as cards and keeps icons for unknown nodes", async (t) => {
+  const p = await demo(t);
+  await p.route("https://raw.githubusercontent.com/**", (r) =>
+    r.fulfill(loadCards.picture),
+  );
+  await p.evaluate(async () => {
+    const { setOnlinePictures } = await import("/device-image.js");
+    refresh({ user: { id: "owner", is_admin: true } });
+    setOnlinePictures(h, true);
+    Object.assign(h.devices.remote, {
+      manufacturer: "IKEA of Sweden",
+      model: "TRADFRI on/off switch",
+    });
+  });
+  const graph = (await mapData(p)).locator("#graph");
+  await graph.locator('.vertex .avatar img[src$="/E1743.png"]').waitFor();
+  assert.equal(await graph.locator(".vertex.group .avatar svg").count(), 1);
+  assert.equal(await graph.locator(".vertex.unknown .avatar svg").count(), 1);
+  assert.deepEqual(
+    await p.evaluate(() => [
+      writes,
+      calls.filter((c) => c.type === "sonoff_toolkit/bindings" && c.ieee),
+    ]),
+    [[], []],
+  );
+});
 
 test("binding map separates cluster arrows from group membership and shares list filters", async (t) => {
   const p = await demo(t);
@@ -876,4 +912,64 @@ test("coordinator-only map can be revealed, fit and searched without fabricating
     /Switch 26.*→ Coordinator/,
   );
   assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("confirmed binding and unbinding recheck both devices after availability changes", async (t) => {
+  const p = await demo(t),
+    s = p.locator(siren).first();
+  const source = "00:11:22:33:10:00:00:01";
+  const target = "00:11:22:33:10:00:00:02";
+  await p.evaluate(() => {
+    const ws = h.callWS;
+    refresh({
+      callWS: async (q) => {
+        const rows = await ws(q);
+        if (!["zha/devices", "zha/devices/bindable"].includes(q.type))
+          return rows;
+        return rows.map((r) => ({ ...r, available: r.ieee !== window.lost }));
+      },
+    });
+  });
+  await s.locator("#binding").click();
+  await s.locator("#source").selectOption(source);
+  await s.locator("#target").selectOption(target);
+  for (const [op, lost] of [
+    ["bind", source],
+    ["unbind", target],
+  ]) {
+    await s.locator("#" + op).click();
+    await p.evaluate((id) => {
+      window.lost = id;
+    }, lost);
+    await s.locator("#confirm").click();
+    await s.locator("#feedback[role=alert]").waitFor();
+    assert.deepEqual(await p.evaluate(() => writes), []);
+  }
+});
+
+test("a lost binding reply releases the form and never repeats the request", async (t) => {
+  const p = await demo(t),
+    s = p.locator(siren).first();
+  await p.clock.install();
+  await p.evaluate(() => {
+    const ws = h.callWS;
+    refresh({
+      callWS: async (q) => {
+        const response = await ws(q);
+        if (q.type === "zha/devices/bind") return new Promise(() => {});
+        return response;
+      },
+    });
+  });
+  await s.locator("#binding").click();
+  await s.locator("#source").selectOption("00:11:22:33:10:00:00:01");
+  await s.locator("#target").selectOption("00:11:22:33:10:00:00:02");
+  await s.locator("#bind").click();
+  await s.locator("#confirm").click();
+  await p.waitForFunction(() => writes.length === 1);
+  await p.clock.fastForward(16000);
+  await s.locator("#feedback[role=alert]").waitFor();
+  assert.match(await s.locator("#feedback").textContent(), /超时.*绑定表/);
+  assert.equal(await s.locator("#bind").isEnabled(), true);
+  assert.equal(await p.evaluate(() => writes.length), 1);
 });

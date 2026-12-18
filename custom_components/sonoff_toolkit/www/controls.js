@@ -1,3 +1,8 @@
+import { catalog, quickControl } from "./catalog.js";
+import { catalogId, ownerDevice, selectable, transport } from "./identity.js";
+import { deviceEntries } from "./readings.js";
+import { describe, profilesPending } from "./zigbee.js";
+
 // The same descriptors drive rendering and dispatch. In particular, neither a
 // Zigbee endpoint type nor a service name from the DOM can authorize a write.
 const has = (mask, flag) =>
@@ -28,6 +33,9 @@ export function ordinaryOutput(ref, e, profile) {
   if (domain === "light") return true;
   if (domain === "fan") return has(e.attributes.supported_features, 16 | 32);
   if (domain !== "switch") return false;
+  // An uncatalogued ZHA switch can be a pump or alarm relay. Require a
+  // matching output endpoint even if HA calls the entity a plain switch.
+  if (ref.platform === "zha" && !profile.roles.has("outlet")) return false;
   const dc =
     e.attributes.device_class || ref.device_class || ref.original_device_class;
   return (
@@ -35,6 +43,51 @@ export function ordinaryOutput(ref, e, profile) {
       ["switch", "outlet", "on_off"].includes(ref.translation_key)) &&
     (["switch", "outlet"].includes(dc) || (!dc && profile.roles.has("outlet")))
   );
+}
+
+/** Resolve every action picker and its final dispatch against the same live
+ * registry. Only a reviewed siren action may target a 09P alarm switch. */
+export function automationTarget(h, id, left, mode = "ordinary") {
+  if (
+    !id ||
+    !/^(light|switch|fan|scene|script)\./.test(id) ||
+    !selectable(h, id, left)
+  )
+    return false;
+  if (mode === "light" && !id.startsWith("light.")) return false;
+  if (h.states[id].state === "unknown" && !/^(scene|script)\./.test(id))
+    return false;
+  const ref = h.entities[id] || { entity_id: id };
+  const d = ownerDevice(h, ref.device_id);
+  const via = transport(d);
+  if (via && ref.platform !== via) return false;
+  const group = catalog.get(catalogId(d))?.group;
+  if (mode === "alarm")
+    return (
+      via === "zha" &&
+      group === "alarm" &&
+      id.startsWith("switch.") &&
+      ref.translation_key === "alarm_active"
+    );
+  if (ref.entity_category) return false;
+  if (mode === "press" && /^(scene|script)\./.test(id)) return true;
+  if (group) return quickControl(group, ref);
+  // HA helpers without a physical device can expose plain switches with no
+  // device class. Do not apply this fallback to a Zigbee device's controls.
+  if (
+    !ref.device_id &&
+    id.startsWith("switch.") &&
+    !ref.translation_key &&
+    !h.states[id].attributes.device_class &&
+    !ref.device_class &&
+    !ref.original_device_class
+  )
+    return true;
+  if (via === "zha" && profilesPending(h)) return false;
+  const profile = via
+    ? describe(h, d, deviceEntries(h, d))
+    : { roles: new Set(), kinds: new Set() };
+  return ordinaryOutput(ref, h.states[id], profile);
 }
 
 export function capabilities(h, ref, e, profile, t) {

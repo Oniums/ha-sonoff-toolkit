@@ -116,6 +116,26 @@ async def test_offline_busy_cancel_and_rejoin():
     assert store.current(gateway) == {}
 
 
+async def test_departure_during_read_discards_old_and_late_tables():
+    """A new network membership must never inherit a previous source table."""
+    store = bindings.BindingTables()
+    source = device([OK, 1, 0, [record()]])
+    gateway = SimpleNamespace(devices={SOURCE: source})
+    original = await store.refresh(source)
+    source.available = False
+    assert await store.refresh(source) == {**original, "error": "offline"}
+    source.available = True
+
+    async def leave_and_rejoin(_device):
+        store.forget(source.ieee)
+        assert not store.current(gateway)
+        return original["rows"]
+
+    with patch.object(bindings, "read_table", leave_and_rejoin):
+        assert await store.refresh(source) == {"error": "offline"}
+    assert not store.current(gateway)
+
+
 async def test_admin_cache_only_and_stale_gateway():
     store = bindings.BindingTables()
     source = device([OK, 0, 0, []])

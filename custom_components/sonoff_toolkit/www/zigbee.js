@@ -113,7 +113,8 @@ export async function awaitResponse(request) {
       request,
       new Promise((_, reject) => {
         timeout = setTimeout(
-          () => reject(new Error("HA response timed out")),
+          () =>
+            reject(new DOMException("HA response timed out", "TimeoutError")),
           15000,
         );
       }),
@@ -132,22 +133,15 @@ function snapshot(h) {
   )
     return data;
 }
-/** Read HA's cached descriptions once per registry snapshot on explicit opt-in.
- * No device scans, subscriptions to raw traffic or per-device cluster reads. */
-export function requestProfiles(view) {
-  const h = view._hass;
-  if (h?.connection?.connected === false) {
-    snapshots.delete(h.connection);
-    return;
-  }
+/** Share one read of HA's cached signatures across the dashboard and action
+ * pickers. No radio requests. Missing data never authorizes an ambiguous relay. */
+export function ensureProfiles(h) {
   if (
-    !view.isConnected ||
-    view.suspended ||
-    view.preview ||
     !h?.devices ||
     !h.user?.is_admin ||
     !h.callWS ||
-    !h.connection
+    !h.connection ||
+    h.connection.connected === false
   )
     return;
   let data = snapshot(h);
@@ -192,6 +186,19 @@ export function requestProfiles(view) {
         data.pending = null;
       });
   }
+  return data.pending;
+}
+
+/** Refresh a mounted view once its own registry snapshot has resolved. */
+export function requestProfiles(view) {
+  const h = view._hass;
+  if (h?.connection?.connected === false) {
+    snapshots.delete(h.connection);
+    return;
+  }
+  if (!view.isConnected || view.suspended || view.preview) return;
+  if (!ensureProfiles(h)) return;
+  const data = snapshot(h);
   if (!data.pending || view.profileRequest === data.pending) return;
   const pending = (view.profileRequest = data.pending);
   pending.then(() => {

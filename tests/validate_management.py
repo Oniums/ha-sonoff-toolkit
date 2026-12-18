@@ -5,9 +5,9 @@ import sys
 from unittest.mock import Mock, patch
 
 import probatio
-from homeassistant.components import update
+from homeassistant.components import search, update
 from homeassistant.components.blueprint import websocket_api as blueprint
-from homeassistant.components.config import device_registry
+from homeassistant.components.config import device_registry, entity_registry
 from homeassistant.components.history import websocket_api as history
 from homeassistant.components.logbook import websocket_api as logbook
 from homeassistant.components.trace import websocket_api as trace
@@ -28,7 +28,19 @@ def validate() -> None:
     attr = dict(cluster, attribute=5)
     all_commands = {
         getattr(f, "_ws_command", None): f
-        for m in [zha, update, history, trace, logbook, device_registry, blueprint, checks, bindings]
+        for m in [
+            zha,
+            update,
+            history,
+            trace,
+            logbook,
+            device_registry,
+            entity_registry,
+            search,
+            blueprint,
+            checks,
+            bindings,
+        ]
         for f in vars(m).values()
         if hasattr(f, "_ws_schema")
     }
@@ -64,6 +76,13 @@ def validate() -> None:
             "device_ids": ["a" * 32],
             "entity_ids": ["binary_sensor.motion"],
             "start_time": "2026-12-14T05:32:04.100Z",
+        },
+        "config/device_registry/list": {},
+        "config/entity_registry/list": {},
+        "search/related": {
+            "item_type": "device",
+            "item_id": "a" * 32,
+            "include_disabled_entities": True,
         },
         "config/device_registry/remove": {"device_id": "a" * 32},
     }.items():

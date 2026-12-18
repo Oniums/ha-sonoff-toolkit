@@ -1,3 +1,5 @@
+import { awaitResponse } from "./zigbee.js";
+import { automationTarget } from "./controls.js";
 import { candidates, deviceLabel, model, unchanged } from "./identity.js";
 // Each populated slot becomes one device trigger and one matching choose branch.
 // Leave press-v1 unchanged so existing single-action automations still work.
@@ -35,10 +37,12 @@ export function buttonInputs(deviceId, assignments) {
 }
 
 async function available(h, id) {
-  const triggers = await h.callWS({
-    type: "device_automation/trigger/list",
-    device_id: id,
-  });
+  const triggers = await awaitResponse(
+    h.callWS({
+      type: "device_automation/trigger/list",
+      device_id: id,
+    }),
+  );
   // Never round-trip a rule containing slots this editor cannot display.
   const four = model(h.devices[id]) === "SNZB-01M";
   return new Set(
@@ -110,11 +114,13 @@ async function existing(host, run, id, supported) {
     all = [],
     matches = new Map(),
     unreadable = [];
-  const result = await h.callWS({
-    type: "search/related",
-    item_type: "device",
-    item_id: id,
-  });
+  const result = await awaitResponse(
+    h.callWS({
+      type: "search/related",
+      item_type: "device",
+      item_id: id,
+    }),
+  );
   for (const entity of new Set(result.automation || [])) {
     if (!host.valid(run)) break;
     const key = h.states[entity]?.attributes?.id;
@@ -124,9 +130,8 @@ async function existing(host, run, id, supported) {
     }
     let config;
     try {
-      config = await h.callApi(
-        "GET",
-        "config/automation/config/" + encodeURIComponent(key),
+      config = await awaitResponse(
+        h.callApi("GET", "config/automation/config/" + encodeURIComponent(key)),
       );
     } catch (err) {
       if (profile.test(key)) throw err;
@@ -474,6 +479,7 @@ export async function showButtons(
           !host.valid(run) ||
           !value ||
           !targets.some(([v]) => v === target) ||
+          !automationTarget(host.h, target, host.left, "press") ||
           !unchanged(before, host.h, target, host.left) ||
           host.left.has(id)
         )
@@ -491,14 +497,17 @@ export async function showButtons(
         if (
           !host.valid(run) ||
           test.disabled ||
+          !automationTarget(host.h, target, host.left, "press") ||
           !unchanged(before, host.h, target, host.left)
         )
           return;
         test.disabled = true;
         try {
-          await host.h.callService(target.split(".")[0], value, {
-            entity_id: target,
-          });
+          await awaitResponse(
+            host.h.callService(target.split(".")[0], value, {
+              entity_id: target,
+            }),
+          );
           if (host.valid(run))
             host.$("#feedback").textContent = lang(
               "测试指令已提交，请检查目标。",

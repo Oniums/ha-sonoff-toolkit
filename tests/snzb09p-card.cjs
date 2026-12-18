@@ -175,6 +175,51 @@ test("SNZB-09P controls follow the selected device and never sound it on load", 
   await card.locator("#alarm_light_enable").click();
   assert.match(await card.locator("[role=alert]").innerText(), /denied/);
   assert.equal(await card.locator("#alarm_light_enable").isChecked(), true);
+  // HA can publish the state before completing the service call. Stop must
+  // work immediately and the older rejection must not overwrite its result.
+  await page.evaluate(() => {
+    const original = hassMock.callService;
+    hassMock.callService = async (...args) => {
+      await original(...args);
+      if (args[1] === "turn_on")
+        await new Promise((_, reject) => (window.late = reject));
+    };
+  });
+  await alarm.click();
+  await alarm.click();
+  assert.equal(await status.innerText(), "报警中");
+  assert.equal(await alarm.innerText(), "停止报警");
+  assert.equal(await alarm.isEnabled(), true);
+  await alarm.click();
+  await page.evaluate(() => late(Error("late start")));
+  assert.equal(await status.innerText(), "待机");
+  assert.equal(await card.locator(".error").isHidden(), true);
+  assert.deepEqual(
+    await page.evaluate(() => calls.slice(-2).map((c) => c[1])),
+    ["turn_on", "turn_off"],
+  );
+  const prior = await count();
+  await page.evaluate(() => {
+    const original = hassMock.callService;
+    hassMock.callService = (...args) => {
+      hassMock.callService = original;
+      calls.push(args);
+      return new Promise(() => {});
+    };
+    const schedule = window.setTimeout;
+    window.setTimeout = (callback, ms, ...args) => {
+      if (ms === 15000) {
+        window.setTimeout = schedule;
+        return schedule(callback, 10);
+      }
+      return schedule(callback, ms, ...args);
+    };
+  });
+  await alarm.click();
+  await alarm.click();
+  await card.getByText(/报警指令未确认/).waitFor();
+  assert.equal(await count(), prior + 1);
+  assert.equal(await alarm.isEnabled(), true);
   await editor.selectOption("second");
   assert.equal(await alarm.innerText(), "停止报警");
   await alarm.click();

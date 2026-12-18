@@ -29,8 +29,8 @@ async def async_register_card(hass, entry):
         )
         hass.data[path] = True
 
-    await async_track_departures(hass, entry)
     tables = BindingTables()
+    await async_track_departures(hass, entry, on_leave=tables.forget)
     hass.data[BINDINGS] = tables
 
     def clear_bindings() -> None:

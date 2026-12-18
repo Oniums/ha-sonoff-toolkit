@@ -1,6 +1,6 @@
 // Read-only view of the same filtered ZDO records as the binding list.
-// No network requests, compatible-target guesses or neighbor-table edges.
-import { catalog } from "./catalog.js";
+// No radio requests, compatible-target guesses or neighbor-table edges.
+import { showDeviceImage } from "./device-image.js";
 import { ieee, catalogId, uniqueId } from "./identity.js";
 import { button, el, hex } from "./management-ui.js";
 
@@ -89,7 +89,7 @@ function project(view, rows) {
       sub: suffix,
       full: view.name(id),
       kind: !z ? "unknown" : coordinator ? "coordinator" : "device",
-      photo: d && catalog.get(catalogId(d))?.photo,
+      device: coordinator ? null : d,
       anchor: id === view.focusId,
     });
   }
@@ -415,6 +415,7 @@ class BindingMap extends HTMLElement {
    * after filtering, cache replacement or removal of the last matching row. */
   update(view, rows) {
     this.t = view.t;
+    this.user = view.h.user;
     this.graph = project(view, rows);
     if (!rows.length) {
       this.collapse();
@@ -556,13 +557,10 @@ class BindingMap extends HTMLElement {
     }
     for (const n of this.graph.nodes.values()) {
       const avatar = el("span", "avatar", icon(n.kind));
-      if (n.photo) {
-        const img = new Image();
-        img.alt = "";
-        img.onerror = () => avatar.replaceChildren(icon(n.kind));
-        img.src = new URL(`./devices/${n.photo}.png`, import.meta.url).href;
-        avatar.replaceChildren(img);
-      }
+      if (n.device)
+        showDeviceImage(avatar, catalogId(n.device), n.device, {
+          user: this.user,
+        });
       const copy = el(
         "span",
         "copy",
