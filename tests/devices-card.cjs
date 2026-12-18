@@ -610,3 +610,270 @@ test("network binding reads require confirmation, skip offline devices and stop 
   assert.equal(await block.isVisible(), false);
   assert.deepEqual(await p.evaluate(() => writes), []);
 });
+
+// Preloaded ZDO records only. Opening or exploring the map must never use the radio.
+async function mapData(p) {
+  await p.evaluate(() => {
+    const id = (name) => h.devices[name].identifiers[0][1];
+    const row = {
+      source: id("remote"),
+      source_ep: 1,
+      target: id("light"),
+      target_ep: 2,
+      cluster: 6,
+      label: "On/Off",
+    };
+    const group = {
+      source: id("remote"),
+      source_ep: 3,
+      group: 42,
+      cluster: 8,
+      label: "Level",
+    };
+    const stamp = { time: 1770000000 };
+    window.groups = [
+      {
+        group_id: 42,
+        name: "Kitchen <b>1</b>",
+        members: [
+          { endpoint_id: 7, device: { ieee: id("radar") } },
+          { endpoint_id: 8, device: { ieee: id("light") } },
+          { endpoint_id: 9, device: { ieee: id("light") } },
+        ],
+      },
+    ];
+    window.cache = {
+      [id("remote")]: {
+        ...stamp,
+        rows: [
+          row,
+          { ...row },
+          { ...row, source_ep: 2 },
+          { ...row, cluster: 8, label: "Level" },
+          group,
+          { ...row, target: id("coordinator") },
+        ],
+      },
+      [id("first")]: {
+        ...stamp,
+        error: "timeout",
+        rows: [
+          { ...row, source: id("first"), target: "10:20:30:40:50:60:70:80" },
+        ],
+      },
+    };
+  });
+  const block = p.locator("#binding-center");
+  await block.locator(":scope > summary").click();
+  const v = block.locator("sonoff-toolkit-bindings");
+  await v.locator("#graph .wire").first().waitFor();
+  return v;
+}
+
+test("binding map separates cluster arrows from group membership and shares list filters", async (t) => {
+  const p = await demo(t);
+  const v = await mapData(p),
+    g = v.locator("#graph");
+  assert.equal(
+    await v.locator("#map-mode").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(await g.locator(".vertex").count(), 6);
+  assert.equal(await g.locator(".wire.member").count(), 2);
+  assert.equal(await g.locator(".wire.member [marker-end]").count(), 0);
+  assert.equal(await g.locator(".wire [marker-end]").count(), 4);
+  assert.equal(await g.locator(".coordinator").count(), 0);
+  assert.equal(
+    await g.locator(".vertex.group b").textContent(),
+    "Kitchen <b>1</b>",
+  );
+  assert.equal(await g.locator(".vertex.group b b").count(), 0);
+  assert.equal(await g.locator(".vertex.warning").count(), 2);
+  assert.equal(await g.locator(".vertex.unknown").count(), 1);
+  await g.locator(".vertex.unknown").click();
+  assert.match(
+    await g.locator(".detail").textContent(),
+    /上次结果.*目标未识别/,
+  );
+  const edge = g.locator('.wire[aria-label*="remote"][aria-label*="On/Off"]');
+  await edge.press("Enter");
+  assert.match(
+    await g.locator(".detail").textContent(),
+    /EP 1.*EP 2.*0x0006.*重复 ×2/,
+  );
+  assert.equal(await g.locator(".detail div").count(), 2);
+  assert.equal(await g.locator(".wire:not(.dim)").count(), 1);
+  await g.locator(".vertex.group").click();
+  assert.equal(await g.locator(".wire:not(.dim)").count(), 3);
+  assert.match(await g.locator(".detail").textContent(), /EP 7.*EP 8.*EP 9/);
+  await v.locator("#graph-note button").click();
+  assert.equal(await g.locator(".coordinator").count(), 1);
+  await v.locator("input").fill("0x002a");
+  assert.equal(await g.locator(".vertex").count(), 4);
+  await v.locator("#list-mode").click();
+  assert.equal(await v.locator("#results article").count(), 1);
+  assert.equal(await g.isVisible(), false);
+  await v.locator("#map-mode").click();
+  assert.equal(await g.locator(".wire [marker-end]").count(), 1);
+  await v.locator("input").fill("no matching device");
+  assert.equal(await g.isVisible(), false);
+  assert.match(await v.locator("#results").textContent(), /没有符合条件/);
+  await v.locator("input").clear();
+  assert.equal(await g.locator(".detail").isVisible(), false);
+  await v.locator("select").selectOption("review");
+  assert.equal(await g.locator(".wire").count(), 2);
+  assert.deepEqual(
+    await p.evaluate(() => [
+      writes,
+      calls.filter((c) => c.type === "sonoff_toolkit/bindings" && c.ieee),
+    ]),
+    [[], []],
+  );
+});
+
+test("device map follows an incoming group, fits phones and closes on loss of access", async (t) => {
+  const p = await demo(t);
+  await mapData(p);
+  await p.setViewportSize({ width: 360, height: 860 });
+  const card = p.locator(radar);
+  await card.locator("#binding").click();
+  const v = card.locator("sonoff-toolkit-bindings"),
+    g = v.locator("#graph");
+  assert.equal(await g.isVisible(), false);
+  await v.locator("select").selectOption("in");
+  await v.locator("#map-mode").click();
+  await g.locator(".vertex.anchor").click();
+  assert.equal(await g.locator(".wire:not(.dim)").count(), 2);
+  assert.match(await g.locator(".detail").textContent(), /EP 3.*0x002A.*EP 7/);
+  await g.locator("#expand").click();
+  await g.locator("dialog[open]").waitFor();
+  const bound = g.locator(".world"),
+    before = await bound.boundingBox();
+  await g.locator("#plus").click();
+  assert.ok((await bound.boundingBox()).width > before.width);
+  await g.locator("#minus").click();
+  await g.locator("#fit").click();
+  assert.ok(
+    await g
+      .locator(".viewport")
+      .evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1,
+      ),
+  );
+  await p.keyboard.press("Escape");
+  assert.equal(await g.locator("dialog[open]").count(), 0);
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= 360),
+  );
+  await g.locator("#expand").click();
+  await p.evaluate(() => refresh({ user: { is_admin: false } }));
+  assert.equal(await p.locator("dialog[open]").count(), 0);
+  assert.equal(
+    await p.locator("sonoff-toolkit-binding-map:visible").count(),
+    0,
+  );
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("reciprocal and self bindings preserve endpoints and distinct paths after a live refresh", async (t) => {
+  const p = await demo(t);
+  const v = await mapData(p);
+  await p.evaluate(() => {
+    const addr = (id) => h.devices[id].identifiers[0][1];
+    const row = {
+      source: addr("light"),
+      source_ep: 2,
+      cluster: 6,
+      label: "On/Off",
+      target: addr("remote"),
+      target_ep: 1,
+    };
+    window.readTable = () => ({
+      time: 1770000001,
+      rows: [row, { ...row, target: row.source, target_ep: 3 }],
+    });
+  });
+  await v.locator("#sources summary").click();
+  await v
+    .locator("#sources .unit")
+    .filter({ hasText: "lamp" })
+    .getByRole("button")
+    .click();
+  await v.locator("input").fill("On/Off");
+  const g = v.locator("#graph");
+  assert.equal(await g.locator(".vertex").count(), 4);
+  const paths = await g
+    .locator(".stroke")
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("d")));
+  assert.equal(paths.length, 4);
+  assert.equal(new Set(paths).size, 4);
+  assert.ok(paths.every((path) => !/(undefined|NaN|Infinity)/.test(path)));
+  await g.locator(".wire").last().press("Space");
+  assert.match(await g.locator(".detail").textContent(), /EP 2.*EP 3/);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("coordinator-only map can be revealed, fit and searched without fabricating a direct link", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const zha = h.callWS;
+    const hub = h.devices.coordinator.identifiers[0][1];
+    const rows = Array.from({ length: 32 }, (_, i) => ({
+      ieee: "00:aa:bb:cc:dd:ee:ff:" + i.toString(16).padStart(2, "0"),
+      name: "Switch " + i,
+      available: true,
+    }));
+    window.cache = Object.fromEntries(
+      rows.map(({ ieee }) => [
+        ieee,
+        {
+          time: 1770000000,
+          rows: [
+            {
+              source: ieee,
+              source_ep: 1,
+              target: hub,
+              target_ep: 1,
+              cluster: 6,
+              label: "On/Off",
+            },
+          ],
+        },
+      ]),
+    );
+    refresh({
+      language: "en-GB",
+      callWS: async (data) =>
+        data.type === "zha/devices"
+          ? [...(await zha(data)), ...rows]
+          : zha(data),
+    });
+  });
+  const block = p.locator("#binding-center");
+  await block.locator(":scope > summary").click();
+  const v = block.locator("sonoff-toolkit-bindings"),
+    graph = v.locator("#graph");
+  await v.getByRole("button", { name: "Show all bindings" }).click();
+  assert.equal(await graph.locator(".coordinator").count(), 1);
+  assert.equal(await graph.locator(".wire").count(), 32);
+  await graph.locator("#fit").click();
+  assert.ok(
+    await graph
+      .locator(".viewport")
+      .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+  );
+  await v.locator("input").fill("Switch 26");
+  assert.equal(await graph.locator(".wire").count(), 1);
+  assert.match(
+    await graph.locator(".count").textContent(),
+    /2 devices · 1 binding$/,
+  );
+  await graph.locator(".vertex.coordinator").click();
+  assert.match(
+    await graph.locator(".detail").textContent(),
+    /Switch 26.*→ Coordinator/,
+  );
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});

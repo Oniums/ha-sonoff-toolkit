@@ -108,6 +108,8 @@ Open **⋮** as an administrator. On ZHA, check activity, RSSI, LQI, network top
 
 To inspect existing ZHA bindings, open **Binding → Read device** on a card. This reads the source device's table. To find what controls a light, open **Zigbee bindings → Read network** in the Toolkit sidebar, then filter the light's card by **Incoming**. Wake battery devices first. Unread sources can leave gaps. Opening the viewer only shows cached results.
 
+The **Map** in **Zigbee bindings** shows colored arrows from each source to its destination. Dashed lines connect a group to its known members. Select a device or line to inspect endpoints and clusters. The **List** shares the same filters. Neither view changes bindings.
+
 **Backup** lets you compare and transfer supported settings between devices of the same model and connection type. Check automation targets separately. **Firmware** displays version and update information only. For Zigbee2MQTT, use Z2M for bindings, cluster management and removal. Matter devices have no Zigbee tools.
 
 ## Troubleshooting and recovery

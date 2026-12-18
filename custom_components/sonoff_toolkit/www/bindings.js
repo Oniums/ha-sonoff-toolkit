@@ -1,5 +1,6 @@
 // ZHA's compatible-target query is independent of the device's actual ZDO table.
 import { deviceLabel, ieee } from "./identity.js";
+import { clusterColor } from "./binding-map.js";
 import { localize } from "./locale.js";
 
 // Keep open card and sidebar views in sync within this HA session only.
@@ -29,7 +30,7 @@ const errors = {
 const css = `
 :host{display:block;min-width:0;--ink:var(--primary-text-color,#182639);--sub:var(--secondary-text-color,#596a7b);--line:var(--divider-color,#d7e2e9);--blue:var(--primary-color,#0284c7);--paper:var(--card-background-color,#fff);color:var(--ink);font-size:14px;container-type:inline-size}
 *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
-[hidden],:empty:not(input,progress){display:none!important}
+[hidden],:empty:not(input,progress,sonoff-toolkit-binding-map){display:none!important}
 .wrap{display:grid;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
 header,.bar,.metadata{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 header{justify-content:space-between}strong{font-weight:600}
@@ -38,6 +39,12 @@ button,select,input{font:inherit;color:inherit;box-sizing:border-box;border:1px 
 select,input{flex:1 1 130px}button,summary{cursor:pointer}button{color:var(--blue);font-weight:550}
 button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue)}
 summary{color:var(--blue);padding:5px 0}progress{width:100%;height:6px;accent-color:var(--blue)}
+#graph-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#graph-note button{padding:2px 6px;font-size:12px;min-height:30px}
+.switch{display:flex;flex:0 0 auto;border-radius:10px;padding:3px;background:color-mix(in srgb,var(--ink) 6%,var(--paper));gap:2px}
+.switch button{border:0;background:none;min-height:32px;font-size:13px;padding:5px 13px;color:var(--sub);border-radius:7px}
+.switch button[aria-pressed=true]{color:var(--blue);background:var(--paper);box-shadow:0 1px 4px #172f491c}
+@container(max-width:490px){.switch{width:100%}.switch button{flex:1}}
 #results,#sources>div{display:grid;max-height:420px;overflow:auto;overscroll-behavior:contain;gap:8px}
 article{border:1px solid var(--line);border-radius:11px;display:grid;gap:7px;padding:11px}
 .route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
@@ -56,10 +63,17 @@ class BindingView extends HTMLElement {
       <small id="hint"></small>
       <div class="bar"><button id="read"></button><button id="scan"></button><button id="stop" hidden></button></div>
       <progress hidden></progress><small id="status" role="status"></small>
-      <div class="bar"><input type="search"><select></select></div>
+      <div class="bar"><div class="switch"><button id="map-mode" aria-controls="graph"></button><button id="list-mode" aria-controls="results"></button></div><input type="search"><select></select></div>
+      <sonoff-toolkit-binding-map id="graph" hidden></sonoff-toolkit-binding-map><div id="graph-note" hidden><small></small><button></button></div>
       <div id="results"></div><details id="sources"><summary></summary><div></div></details>
     </div>`;
     this.$ = (s) => this.shadowRoot.querySelector(s);
+    this.$("#graph-note button").onclick = () => {
+      this.$("select").value = "all";
+      this.render();
+    };
+    this.$("#map-mode").onclick = () => this.setMode(true);
+    this.$("#list-mode").onclick = () => this.setMode(false);
     this.$("input").oninput = this.$("select").onchange = () => this.render();
     this.$("#stop").onclick = () => {
       if (this.job) this.job.stop = true;
@@ -87,6 +101,12 @@ class BindingView extends HTMLElement {
         this.scan(targets);
     };
   }
+  setMode(graph) {
+    this.graphMode = graph;
+    this.$("#map-mode").setAttribute("aria-pressed", String(graph));
+    this.$("#list-mode").setAttribute("aria-pressed", String(!graph));
+    this.render();
+  }
   disconnectedCallback() {
     views.delete(this);
     this.session = null;
@@ -98,6 +118,9 @@ class BindingView extends HTMLElement {
     this.focusId = key(focusId);
     this.t = (zh, en) => localize(h, zh, en);
     const t = this.t;
+    this.$("#map-mode").textContent = t("拓扑图", "Map");
+    this.$("#list-mode").textContent = t("列表", "List");
+    this.setMode(!focusId);
     this.$("strong").textContent = t("绑定记录", "Binding records");
     this.$("#read").textContent = t("读取本机", "Read device");
     this.$("#read").hidden = !focusId;
@@ -364,6 +387,7 @@ class BindingView extends HTMLElement {
     const mode = this.$("select").value,
       query = clean(this.$("input").value.trim());
     const results = this.$("#results");
+    const visible = [];
     results.replaceChildren();
     let hidden = 0;
     for (const {
@@ -415,6 +439,20 @@ class BindingView extends HTMLElement {
         ).includes(query)
       )
         continue;
+      visible.push({
+        r,
+        source,
+        target,
+        group,
+        from,
+        to,
+        cluster,
+        members,
+        flags,
+        time,
+        count,
+      });
+      if (this.graphMode) continue;
       const article = node("article", ""),
         route = node("div", "", "route");
       const end = (title, ep) => {
@@ -429,11 +467,7 @@ class BindingView extends HTMLElement {
       );
       const meta = node("div", "", "metadata"),
         chip = node("span", cluster, "chip");
-      chip.style.setProperty(
-        "--tone",
-        { 6: "var(--blue)", 8: "#168567", 768: "#9461bf" }[r.cluster] ||
-          "var(--sub)",
-      );
+      chip.style.setProperty("--tone", clusterColor(r.cluster));
       meta.append(chip, node("time", time));
       article.append(meta, route);
       if (members) article.append(node("small", members));
@@ -441,7 +475,7 @@ class BindingView extends HTMLElement {
         article.append(node("small", flags.join(" · "), "warn"));
       results.append(article);
     }
-    if (!results.childElementCount)
+    if (!visible.length)
       results.append(
         node(
           "small",
@@ -453,7 +487,7 @@ class BindingView extends HTMLElement {
               ),
         ),
       );
-    if (hidden)
+    if (hidden && !this.graphMode)
       results.append(
         node(
           "small",
@@ -466,6 +500,21 @@ class BindingView extends HTMLElement {
             ")",
         ),
       );
+    const graph = this.$("#graph");
+    graph.hidden = !this.graphMode || !visible.length;
+    results.hidden = !graph.hidden;
+    const note = this.$("#graph-note");
+    note.hidden = !this.graphMode || !hidden;
+    this.$("#graph-note small").textContent =
+      t("已隐藏协调器绑定", "Coordinator bindings hidden") +
+      " (" +
+      hidden +
+      ")";
+    this.$("#graph-note button").textContent = t(
+      "显示全部绑定",
+      "Show all bindings",
+    );
+    if (this.graphMode) graph.update(this, visible);
   }
 }
 customElements.define("sonoff-toolkit-bindings", BindingView);
