@@ -1,6 +1,6 @@
 # Toolkit for SONOFF
 
-[English](README.md) · [设备目录](docs/devices.md) · [反馈问题](https://github.com/Oniums/ha-sonoff-toolkit/issues)
+[English](README.md) · [全部支持设备](#支持的设备) · [接入说明](docs/devices.md) · [反馈问题](https://github.com/Oniums/ha-sonoff-toolkit/issues)
 
 在 Home Assistant 侧栏集中查看 SONOFF 设备，按房间或电量筛选，把常用设备置顶，打开卡片就能调整设置。用 **5 个自动化蓝图**就能设置门窗未关提醒等常用联动。
 
@@ -33,9 +33,36 @@
 
 [完整操作说明](#专用卡片) · [排查与恢复](#排查与恢复)
 
-## 专用卡片
+## 支持的设备
 
-目录中的两个额外兼容项分别是 eWeLink 的 SNZB-05 和仅在 ZHA 下匹配的自定义固件标识 Sonoff TH03-z。
+按型号查找通过 **ZHA** 接入时可用的卡片。通用卡展示 Home Assistant 已有的实体。收录型号表示可以识别，具体能否配对、硬件功能是否正常仍需实机验证。
+
+<!-- device-catalog:start -->
+
+| 类别 | ZHA 专用卡 (11) | ZHA 通用卡 (68) |
+| --- | --- | --- |
+| 无线按键 | `SNZB-01P` · `SNZB-01M` | `SNZB-01` · `SNZB-01-KF` |
+| 门窗 | `SNZB-04P` · `SNZB-04PR2` · `SNZT-04P` | `SNZB-04` |
+| 人体移动 | `SNZB-03P` · `SNZB-03PR2` · `SNZT-03P` | `SNZB-03` |
+| 人体存在 | `SNZB-06P` · `SNZB-06P24` | `MG1_5RZ` |
+| 报警器 | `SNZB-09P` | — |
+| 温湿度 | — | `SNZB-02` · `SNZB-02B` · `SNZB-02D` · `SNZB-02DR2` · `SNZB-02LD` · `SNZB-02M` · `SNZB-02P` · `SNZB-02UL` · `SNZB-02WD` · `SNZT-02B` · `TH03-z` |
+| 土壤监测 | — | `SS-Z2N` |
+| 水浸 | — | `SNZB-05` · `SNZB-05P` |
+| 开关与继电器 | — | `BASICZBR3` · `ZBMINI` · `ZBMINI-L` · `ZBMINIL2` · `ZBMINIR2` · `MINI-ZBD` · `MINI-ZB1GS` · `MINI-ZB1GSP` · `MINI-ZB2GS` · `MINI-ZB2GS-L` · `ZBM5-1C-120` · `ZBM5-2C-120` · `ZBM5-3C-120` · `ZBM5-1C-80/86` · `ZBM5-2C-80/86` · `ZBM5-3C-80/86` |
+| 智能插座 | — | `S26R2ZB` · `S31ZB` · `S40ZBTPB` · `S60ZBTPF` · `S60ZBTPG` · `S61SZBTPB` · `SA-028/SA-029` · `Z111PL0H-1JX` · `ZBMicro` · `BASIC-ZB1GSP` |
+| 电力监测 | — | `MINI-ZB1GP` |
+| 调光 | — | `MINI-ZBDIM` |
+| 窗帘与卷帘 | — | `ZBCurtain` · `MINI-ZBRBS` |
+| 温控 | — | `TRVZB` · `TRV-ZBT` · `TRV-ZBL` · `TP-WGZBA` |
+| 水阀 | — | `SWV` · `SWV-ZFE` · `SWV-ZFU` · `SWV-ZF2` · `SWV-ZNE` · `SWV-ZNU` |
+| Zigbee 路由器 | — | `NSPanelP-Router` · `Dongle-PMG24` · `Dongle-M` · `Dongle-LMG21` · `Dongle-PP10` · `Dongle-MP10` · `ZBDongle-E` · `ZBDongle-P` · `CAM-Router` |
+
+<!-- device-catalog:end -->
+
+**Zigbee2MQTT** 可匹配其中 78 个条目，均使用通用卡。目录里的两个额外兼容项是 eWeLink 的 SNZB-05 和仅在 ZHA 下匹配的自定义固件标识 Sonoff TH03-z。**Matter** 仅支持 SNZT-03P 和 SNZT-04P。详见[识别条件与资料来源](docs/devices.md)。
+
+## 专用卡片
 
 下表列出了每款专用卡支持的接入方式。其余已识别的设备使用通用卡。点实体名称可打开 Home Assistant 原生控制面板。继电器、插座和调光器的各路开关可直接操作。
 

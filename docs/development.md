@@ -13,6 +13,7 @@
 - 优先在 [型号目录](../custom_components/sonoff_toolkit/www/catalog.js) 增加有上游依据的型号及别名，更新[设备清单](devices.md)、图片和校验文件。`entity-card.js` 只使用同设备、同平台实体。厂商专属功能需要单独的测试证据。
 - 为专用卡更新 `dedicated`，在 `www/dashboard.js` 导入型号模块，用 `shared.js` 的 `register` 注册唯一型号、卡片类型和显示文案。注册后，单卡选择器、侧边栏和自动设备卡共用同一套型号匹配规则。
 - 继承 `DeviceCard`。静态 `layout` 提供设备插图 `art`、型号操作区 `body` 和局部样式 `css`。公共模板负责卡头、区域、唯一标识、状态、读数、管理入口和底部工具。型号样式只作用于本型号的操作区。设备名称和实体值通过 `textContent` 填入。
+- 卡头的 `.device-meta` 将设备标识和收藏按钮排在同一行。房间名过长时允许文字换行，星标保持在文字右侧。检查收藏前后的卡头高度，并确认手动添加的单卡没有预留星标位置。
 - `www/readings.js` 统一管理固件、电量、供电、光照和防拆的顺序、图标、中英文标签、单位与缺失值。固件始终保留。十六进制版本按 `0x00001004` 格式显示，保留原有的点分版本和厂商版本字符串。只使用同一设备、同一接入平台的已启用实体。缺少实体时仍需保留的读数通过 `layout.readings` 声明。禁止使用旧的 `layout.metrics` 自行拼接读数。
 - 人体存在状态通过 `setPresence` 统一显示。只有用户打开管理入口后才查询设备。推荐场景按型号提供，绑定入口按接入方式显示。
 - 在 `renderDevice(active)` 中更新控件。实体必须属于选定的 `device_id`，不得按名称或位置猜测。预览、失联、设备移除及操作中断时禁止发出新指令，断开连接时取消倒计时并清理监听。
@@ -68,6 +69,8 @@ The [button dispatch check](../tests/validate_buttons.py) also needs Node.js 22.
 Use the HA [config entry lifecycle](https://developers.home-assistant.io/docs/config_entries_index/), [unload guidance](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/config-entry-unloading/) and [custom card interface](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-card/) as implementation references. The [HACS integration](https://github.com/hacs/integration/blob/main/custom_components/hacs/__init__.py) is a community example. These checks are project conventions, with no claim of HA certification or default catalog listing.
 
 ## Compatibility guide
+
+After changing the model registry, run `node scripts/sync-device-tables.mjs --write` to refresh the English and Chinese README tables and the bilingual device catalog. Without `--write`, the [table check](../scripts/sync-device-tables.mjs) reports stale pages without changing them. Update the surrounding counts and dedicated control descriptions when coverage changes.
 
 Keep the English README and its Chinese translation in sync. Marketplace loads the root README for the selected release. Use [Marketplace exclusion markers](https://contributors.home-assistant.io/marketplace/reference/repository-structure/) for GitHub-only sections, including the install link and test table. Package checks compare the links and check the English summary. The site builder joins the tables by model and rejects mismatched connections.
 

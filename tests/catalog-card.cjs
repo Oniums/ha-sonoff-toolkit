@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 const loadCards = require("./load.cjs");
@@ -91,6 +92,11 @@ async function setup(t) {
   page.setDefaultTimeout(7500);
   return page;
 }
+test("both READMEs and the device guide match the shipped card registry", () => {
+  execFileSync(process.execPath, [
+    path.join(__dirname, "../scripts/sync-device-tables.mjs"),
+  ]);
+});
 test("catalog discovers the complete ZHA and Z2M matrix and decodes each local picture", async (t) => {
   const p = await setup(t);
   const result = await p.evaluate(async () => {
@@ -136,6 +142,16 @@ test("catalog discovers the complete ZHA and Z2M matrix and decodes each local p
   });
   assert.deepEqual(result, { bad: [], count: 79, options: 146, groups: 16 });
   assert.equal(await p.locator("ha-card").count(), 157);
+  const misplaced = await p.locator("header.header").evaluateAll((headers) =>
+    headers
+      .filter((header) => {
+        const id = header.querySelector(".identity").getBoundingClientRect();
+        const pin = header.querySelector(".favorite").getBoundingClientRect();
+        return !pin.width || pin.left < id.right - 1 || pin.top >= id.bottom;
+      })
+      .map((header) => header.querySelector(".kicker").textContent),
+  );
+  assert.deepEqual(misplaced, []);
   await p.waitForFunction(
     () =>
       [

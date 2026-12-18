@@ -500,20 +500,27 @@ test("narrow columns, long device names and expanded settings keep all controls 
       ...h.devices,
       sample2: {
         ...h.devices.sample2,
+        area_id: "hall",
         name_by_user: "HallwayButtonWithAnUnusuallyLongName",
         sw_version: "Test-VendorBuild_2026.12.14.1.1234567890",
       },
     };
     for (const language of ["en", "zh-Hans"]) {
-      refresh({ language, devices });
-      for (const width of [240, 280, 300, 320, 350, 380, 400, 440, 510, 640]) {
+      refresh({
+        language,
+        devices,
+        areas: { hall: { name: "Upstairs hallway by the bedroom window" } },
+      });
+      for (const width of [
+        240, 280, 300, 320, 350, 365, 380, 400, 440, 510, 640,
+      ]) {
         for (const card of cards) card.style.width = width + "px";
         for (const card of cards) {
           const root = card.shadowRoot;
           const nav = root.querySelector("sonoff-toolkit-links").shadowRoot;
           for (const node of [
             ...root.querySelectorAll(
-              "ha-card, header, .body, .metric, .settings, .adjust, .line, .insight, .setting, .status",
+              "ha-card, header, .device, .identity, .body, .metric, .settings, .adjust, .line, .insight, .setting, .status",
             ),
             ...nav.querySelectorAll("nav, nav button"),
           ]) {
@@ -526,6 +533,20 @@ test("narrow columns, long device names and expanded settings keep all controls 
                 node.scrollWidth - node.clientWidth,
               ]);
           }
+          // A star on its own line still fits inside the card, so check both axes.
+          const id = root.querySelector(".identity").getBoundingClientRect();
+          const pin = root.querySelector(".favorite").getBoundingClientRect();
+          if (
+            !pin.width ||
+            pin.left < id.right - 1 ||
+            Math.abs(pin.top + pin.height / 2 - id.top - id.height / 2) > 1
+          )
+            result.push([
+              language,
+              width,
+              card.localName,
+              "misaligned favorite",
+            ]);
           const action = nav.querySelector("#automation span");
           if (action.offsetHeight > 23)
             result.push([
@@ -561,6 +582,7 @@ test("manual cards and the list share live readings, hide admin tools and disabl
     "91%",
     "91%",
   ]);
+  assert.equal(await p.evaluate(() => manual.$(".favorite").offsetWidth), 0);
   assert.equal(
     await p.locator("#manage:visible, sonoff-toolkit-links:visible").count(),
     0,
@@ -618,7 +640,14 @@ test("inventory filters by room, address, availability and pin without losing ed
   await p.locator("#reset").click();
   await p.locator("#room").selectOption("a");
   assert.equal(await count(), 1);
+  const header = p.locator("ha-card:visible header");
+  const before = await header.boundingBox();
   await p.locator(".favorite:visible").click();
+  assert.equal(
+    await p.locator(".favorite:visible").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal((await header.boundingBox()).height, before.height);
   await p.locator("#reset").click();
   await p.locator('[data-kind="pinned"]').click();
   assert.equal(await count(), 1);

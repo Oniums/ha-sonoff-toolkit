@@ -12,24 +12,28 @@ Open **Toolkit for SONOFF** in the sidebar. For a single device, search for **De
 
 There are 79 registry matches across 16 categories. Regional variants count separately. A match does not guarantee pairing or feature parity. Automated tests cover discovery and rendering. Hardware verification is still needed for individual devices.
 
-| 类别 / Category | 型号 / Model |
-| --- | --- |
-| 无线按键 / Buttons | `SNZB-01` · `SNZB-01-KF` · `SNZB-01P` · `SNZB-01M` |
-| 门窗 / Contacts | `SNZB-04` · `SNZB-04P` · `SNZB-04PR2` · `SNZT-04P` |
-| 人体移动 / Motion | `SNZB-03` · `SNZB-03P` · `SNZB-03PR2` · `SNZT-03P` |
-| 人体存在 / Presence | `MG1_5RZ` · `SNZB-06P` · `SNZB-06P24` |
-| 报警器 / Sirens | `SNZB-09P` |
-| 温湿度 / Temperature & humidity | `SNZB-02` · `SNZB-02B` · `SNZB-02D` · `SNZB-02DR2` · `SNZB-02LD` · `SNZB-02M` · `SNZB-02P` · `SNZB-02UL` · `SNZB-02WD` · `SNZT-02B` · `TH03-z` |
-| 土壤监测 / Soil sensors | `SS-Z2N` |
-| 水浸 / Water leaks | `SNZB-05` · `SNZB-05P` |
-| 开关与继电器 / Switches & relays | `BASICZBR3` · `ZBMINI` · `ZBMINI-L` · `ZBMINIL2` · `ZBMINIR2` · `MINI-ZBD` · `MINI-ZB1GS` · `MINI-ZB1GSP` · `MINI-ZB2GS` · `MINI-ZB2GS-L` · `ZBM5-1C-120` · `ZBM5-2C-120` · `ZBM5-3C-120` · `ZBM5-1C-80/86` · `ZBM5-2C-80/86` · `ZBM5-3C-80/86` |
-| 智能插座 / Smart plugs | `S26R2ZB` · `S31ZB` · `S40ZBTPB` · `S60ZBTPF` · `S60ZBTPG` · `S61SZBTPB` · `SA-028/SA-029` · `Z111PL0H-1JX` · `ZBMicro` · `BASIC-ZB1GSP` |
-| 电力监测 / Power meters | `MINI-ZB1GP` |
-| 调光 / Dimmers | `MINI-ZBDIM` |
-| 窗帘与卷帘 / Covers | `ZBCurtain` · `MINI-ZBRBS` |
-| 温控 / Climate | `TRVZB` · `TRV-ZBT` · `TRV-ZBL` · `TP-WGZBA` |
-| 水阀 / Water valves | `SWV` · `SWV-ZFE` · `SWV-ZFU` · `SWV-ZF2` · `SWV-ZNE` · `SWV-ZNU` |
-| Zigbee 路由器 / Zigbee routers | `NSPanelP-Router` · `Dongle-PMG24` · `Dongle-M` · `Dongle-LMG21` · `Dongle-PP10` · `Dongle-MP10` · `ZBDongle-E` · `ZBDongle-P` · `CAM-Router` |
+<!-- device-catalog:start -->
+
+| 类别 / Category | ZHA 专用卡 / Dedicated ZHA card (11) | ZHA 通用卡 / Generic ZHA card (68) |
+| --- | --- | --- |
+| 无线按键 / Buttons | `SNZB-01P` · `SNZB-01M` | `SNZB-01` · `SNZB-01-KF` |
+| 门窗 / Contacts | `SNZB-04P` · `SNZB-04PR2` · `SNZT-04P` | `SNZB-04` |
+| 人体移动 / Motion | `SNZB-03P` · `SNZB-03PR2` · `SNZT-03P` | `SNZB-03` |
+| 人体存在 / Presence | `SNZB-06P` · `SNZB-06P24` | `MG1_5RZ` |
+| 报警器 / Sirens | `SNZB-09P` | — |
+| 温湿度 / Temperature & humidity | — | `SNZB-02` · `SNZB-02B` · `SNZB-02D` · `SNZB-02DR2` · `SNZB-02LD` · `SNZB-02M` · `SNZB-02P` · `SNZB-02UL` · `SNZB-02WD` · `SNZT-02B` · `TH03-z` |
+| 土壤监测 / Soil sensors | — | `SS-Z2N` |
+| 水浸 / Water leaks | — | `SNZB-05` · `SNZB-05P` |
+| 开关与继电器 / Switches & relays | — | `BASICZBR3` · `ZBMINI` · `ZBMINI-L` · `ZBMINIL2` · `ZBMINIR2` · `MINI-ZBD` · `MINI-ZB1GS` · `MINI-ZB1GSP` · `MINI-ZB2GS` · `MINI-ZB2GS-L` · `ZBM5-1C-120` · `ZBM5-2C-120` · `ZBM5-3C-120` · `ZBM5-1C-80/86` · `ZBM5-2C-80/86` · `ZBM5-3C-80/86` |
+| 智能插座 / Smart plugs | — | `S26R2ZB` · `S31ZB` · `S40ZBTPB` · `S60ZBTPF` · `S60ZBTPG` · `S61SZBTPB` · `SA-028/SA-029` · `Z111PL0H-1JX` · `ZBMicro` · `BASIC-ZB1GSP` |
+| 电力监测 / Power meters | — | `MINI-ZB1GP` |
+| 调光 / Dimmers | — | `MINI-ZBDIM` |
+| 窗帘与卷帘 / Covers | — | `ZBCurtain` · `MINI-ZBRBS` |
+| 温控 / Climate | — | `TRVZB` · `TRV-ZBT` · `TRV-ZBL` · `TP-WGZBA` |
+| 水阀 / Water valves | — | `SWV` · `SWV-ZFE` · `SWV-ZFU` · `SWV-ZF2` · `SWV-ZNE` · `SWV-ZNU` |
+| Zigbee 路由器 / Zigbee routers | — | `NSPanelP-Router` · `Dongle-PMG24` · `Dongle-M` · `Dongle-LMG21` · `Dongle-PP10` · `Dongle-MP10` · `ZBDongle-E` · `ZBDongle-P` · `CAM-Router` |
+
+<!-- device-catalog:end -->
 
 - 77 个型号取自 Zigbee2MQTT 的 SONOFF 定义，含 69 个主型号和 8 个品牌变体。另收录 eWeLink 的 `SNZB-05` 和 ZHA 的自定义固件标识 `Sonoff / TH03-z`。后两项单独计数，不代表 SONOFF 新增了两款商品。
 - `TH03-z` 只匹配 ZHA，保留通用矢量图。其余 78 项都有[本地产品图](../custom_components/sonoff_toolkit/www/devices/NOTICE.md)。路由器只匹配路由固件对应的设备记录。通用 `ti.router` 不足以确认是 ZBDongle-P。

@@ -92,7 +92,7 @@ class MembershipElement extends HTMLElement {
   }
 }
 const sharedStyle = `
-.body .favorite{border:0;background:none;cursor:pointer;color:var(--muted);font-size:18px;vertical-align:middle;padding:0 6px;min-height:26px;min-width:29px;line-height:1}.body .favorite[aria-pressed=true]{color:#df970b}.health{color:var(--ink);background:color-mix(in srgb,#df970b 12%,var(--paper));padding:7px 10px;font-size:12px;border-radius:8px;overflow-wrap:anywhere}
+.health{color:var(--ink);background:color-mix(in srgb,#df970b 12%,var(--paper));padding:7px 10px;font-size:12px;border-radius:8px;overflow-wrap:anywhere}
 :host{display:block;min-width:0;--ink:var(--primary-text-color,#172842);--muted:var(--secondary-text-color,#586d83);--line:var(--divider-color,#e3eaf2);--paper:var(--card-background-color,#fff);--blue:color-mix(in srgb,var(--primary-color,#087ea3) 74%,var(--ink));--green:var(--success-color,#138563);--alarm:color-mix(in srgb,var(--error-color,#c43344) 78%,var(--ink));color:var(--ink);font:400 14px/1.5 var(--ha-font-family-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 *{box-sizing:border-box}
 :host([hidden]),[hidden]{display:none!important}
@@ -105,10 +105,13 @@ header.header{margin-inline-end:-8px;display:flex;align-items:center;gap:12px;fl
 header .device{min-width:0;flex:1}
 header .kicker{display:block;color:var(--muted);letter-spacing:.055em;font-size:11px;font-weight:550;margin-bottom:3px}
 header h2{margin:0;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
-header.header .identity{display:inline-block;max-width:100%;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+header .device-meta{display:flex;align-items:center;margin-top:2px}
+header.header .identity{min-width:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 header.header .identity:empty{display:none}
+header .favorite{flex:none;display:grid;place-items:center;width:30px;min-height:26px;margin:0;padding:0;border:0;border-radius:12px;background:none;cursor:pointer;color:var(--muted);font:inherit;font-size:18px;line-height:1}
+header .favorite[aria-pressed=true]{color:#df970b}
 header button#manage{display:grid;place-items:center;flex:none;color:var(--muted);min-height:38px;width:34px;margin-inline-start:-7px;padding:0;border:0;background:none;cursor:pointer;border-radius:18px}
-header button#manage:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
+header button#manage:hover,header .favorite:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
 header button#manage[hidden]{display:none}
 @container(max-width:330px){header.header h2{font-size:15px}header.header .identity{font-size:11px}header.header .status{font-size:11px;gap:4px}}
 header .status[hidden]{display:none}header .status{display:flex;align-items:center;flex:none;gap:8px;color:var(--muted);padding:6px 11px;border-radius:40px;font-size:13px;font-weight:600;background:color-mix(in srgb,currentColor 13%,var(--paper))}
@@ -162,7 +165,8 @@ header #manage svg{width:21px;height:21px}
 `;
 function header(product, art, presence = false) {
   return `<header class="header">${art}
- <div class="device"><small class="kicker">SONOFF · ${product}</small><h2 class="${presence ? "device-title" : "title"}"></h2><span class="identity"></span><button type="button" class="favorite" hidden></button></div>
+ <div class="device"><small class="kicker">SONOFF · ${product}</small><h2 class="${presence ? "device-title" : "title"}"></h2>
+ <div class="device-meta"><span class="identity"></span><button type="button" class="favorite" hidden></button></div></div>
  <span role="status" class="status" ${presence ? 'id="presence"' : ""}></span><button id="manage" type="button" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></header>`;
 }
 

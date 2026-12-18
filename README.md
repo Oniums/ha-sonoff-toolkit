@@ -1,6 +1,6 @@
 # Toolkit for SONOFF
 
-[Chinese (Simplified)](readme-zh.md) • [Device catalog](docs/devices.md) • [Report an issue](https://github.com/Oniums/ha-sonoff-toolkit/issues)
+[Chinese (Simplified)](readme-zh.md) • [All supported devices](https://github.com/Oniums/ha-sonoff-toolkit#supported-devices) • [Connection details](docs/devices.md) • [Report an issue](https://github.com/Oniums/ha-sonoff-toolkit/issues)
 
 Manage SONOFF devices from one Home Assistant sidebar panel. Filter by room or battery level, pin favorites and adjust settings. Use **5 automation blueprints** for tasks such as a reminder when a door stays open.
 
@@ -41,9 +41,36 @@ On your dashboard, choose **Edit → Add card → By card**. Search for **Auto d
 
 <!-- ha-marketplace:exclude-start -->
 
-## Dedicated cards
+## Supported devices
 
-The two additional catalog matches are eWeLink SNZB-05 and the ZHA-only custom firmware identifier Sonoff TH03-z.
+Find your model below to see which card to use with **ZHA**. The generic card shows existing Home Assistant entities. A catalog match alone does not guarantee pairing or hardware verification.
+
+<!-- device-catalog:start -->
+
+| Category | Dedicated ZHA card (11) | Generic ZHA card (68) |
+| --- | --- | --- |
+| Buttons | `SNZB-01P` · `SNZB-01M` | `SNZB-01` · `SNZB-01-KF` |
+| Contacts | `SNZB-04P` · `SNZB-04PR2` · `SNZT-04P` | `SNZB-04` |
+| Motion | `SNZB-03P` · `SNZB-03PR2` · `SNZT-03P` | `SNZB-03` |
+| Presence | `SNZB-06P` · `SNZB-06P24` | `MG1_5RZ` |
+| Sirens | `SNZB-09P` | — |
+| Temperature & humidity | — | `SNZB-02` · `SNZB-02B` · `SNZB-02D` · `SNZB-02DR2` · `SNZB-02LD` · `SNZB-02M` · `SNZB-02P` · `SNZB-02UL` · `SNZB-02WD` · `SNZT-02B` · `TH03-z` |
+| Soil sensors | — | `SS-Z2N` |
+| Water leaks | — | `SNZB-05` · `SNZB-05P` |
+| Switches & relays | — | `BASICZBR3` · `ZBMINI` · `ZBMINI-L` · `ZBMINIL2` · `ZBMINIR2` · `MINI-ZBD` · `MINI-ZB1GS` · `MINI-ZB1GSP` · `MINI-ZB2GS` · `MINI-ZB2GS-L` · `ZBM5-1C-120` · `ZBM5-2C-120` · `ZBM5-3C-120` · `ZBM5-1C-80/86` · `ZBM5-2C-80/86` · `ZBM5-3C-80/86` |
+| Smart plugs | — | `S26R2ZB` · `S31ZB` · `S40ZBTPB` · `S60ZBTPF` · `S60ZBTPG` · `S61SZBTPB` · `SA-028/SA-029` · `Z111PL0H-1JX` · `ZBMicro` · `BASIC-ZB1GSP` |
+| Power meters | — | `MINI-ZB1GP` |
+| Dimmers | — | `MINI-ZBDIM` |
+| Covers | — | `ZBCurtain` · `MINI-ZBRBS` |
+| Climate | — | `TRVZB` · `TRV-ZBT` · `TRV-ZBL` · `TP-WGZBA` |
+| Water valves | — | `SWV` · `SWV-ZFE` · `SWV-ZFU` · `SWV-ZF2` · `SWV-ZNE` · `SWV-ZNU` |
+| Zigbee routers | — | `NSPanelP-Router` · `Dongle-PMG24` · `Dongle-M` · `Dongle-LMG21` · `Dongle-PP10` · `Dongle-MP10` · `ZBDongle-E` · `ZBDongle-P` · `CAM-Router` |
+
+<!-- device-catalog:end -->
+
+**Zigbee2MQTT** uses the generic card for all 78 matching entries. The two additional catalog matches are eWeLink SNZB-05 and the ZHA-only custom firmware identifier Sonoff TH03-z. **Matter** supports only SNZT-03P and SNZT-04P. See [device identification and sources](docs/devices.md).
+
+## Dedicated cards
 
 The table lists the connections that provide each dedicated card. All other recognized devices use the generic card. Tap an entity to open its Home Assistant controls. You can switch individual relay, plug and dimmer channels directly.
 
