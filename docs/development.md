@@ -104,7 +104,9 @@ Keep `translations/{en,zh-Hans,es}.json` aligned for HA setup. Card strings use 
 
 ## 界面回归参考
 
-以下图片来自模拟环境，用于比较布局和语言切换。首页和使用指南使用实机界面。
+首页和使用指南中的设备控件截图来自实机。绑定示意图使用 [Toolkit 的拓扑图组件](../custom_components/sonoff_toolkit/www/binding-map.js)排布虚构的开关、灯和群组，以功能图标和端点说明代替产品照片和设备标识。可对照[桌面版](zha-binding-map-zh.png)和[手机版](zha-binding-map-mobile-zh.png)查看选中群组时的变化。
+
+以下图片来自模拟环境，用于比较布局和语言切换。
 
 - [宽屏](layout-wide.png) · [三列](layout.png) · [手机](layout-mobile.png) · [中文全型号](models.png) · [英文全型号](models-en.png)
 - [管理入口](entry.png) · [概览](overview.png) · [集群](clusters.png) · [网络](network.png) · [维护](maintenance.png)

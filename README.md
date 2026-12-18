@@ -1,6 +1,6 @@
 # Toolkit for SONOFF
 
-[Chinese (Simplified)](readme-zh.md) • [All supported devices](https://github.com/Oniums/ha-sonoff-toolkit#supported-devices) • [Connection details](docs/devices.md) • [Report an issue](https://github.com/Oniums/ha-sonoff-toolkit/issues)
+[Chinese (Simplified)](readme-zh.md) • [ZHA binding map](https://github.com/Oniums/ha-sonoff-toolkit#zha-binding-map) • [All supported devices](https://github.com/Oniums/ha-sonoff-toolkit#supported-devices) • [Connection details](docs/devices.md) • [Report an issue](https://github.com/Oniums/ha-sonoff-toolkit/issues)
 
 Manage SONOFF devices from one Home Assistant sidebar panel. Filter by room or battery level, pin favorites and adjust settings. Use **5 automation blueprints** for tasks such as a reminder when a door stays open.
 
@@ -38,6 +38,17 @@ On your dashboard, choose **Edit → Add card → By card**. Search for **Auto d
 **Updates** — Back up Home Assistant, install the update in Marketplace, restart and refresh your browser. Existing Toolkit users can keep their paired devices and cards.
 
 [Full instructions on GitHub](https://github.com/Oniums/ha-sonoff-toolkit#dedicated-cards) • [Troubleshooting](https://github.com/Oniums/ha-sonoff-toolkit#troubleshooting-and-recovery)
+
+## ZHA binding map
+
+As an administrator, open **Toolkit for SONOFF → Zigbee bindings → Map** to see which switches control which lights. The map shows the last results until you request a new read. Viewing it leaves bindings unchanged.
+
+![Example ZHA bindings. The hall switch controls the hall light directly. The dimmer controls the floor and desk lamps through the Living room group.](docs/zha-binding-map.png)
+
+The blue arrow shows a direct on/off binding. The green arrow shows a single binding to the Living room group. Dashed lines connect the group to its two lamps. [See the group highlighted on mobile](docs/zha-binding-map-mobile.png).
+
+- **Start from a switch.** On its card, choose **Binding → Read device**, filter by **Outgoing** and open **Map**. Select a device or line to inspect endpoints and clusters. **List** keeps the same filters.
+- **Start from a light.** Switches store their own binding tables. Wake battery-powered switches and choose **Zigbee bindings → Read network**. On the light’s card, select **Binding → Incoming**. Results may be incomplete if some switches did not respond.
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -105,10 +116,6 @@ Administrators can choose from **5 blueprints** for button actions, sensor light
 ## Device management
 
 Open **⋮** as an administrator. On ZHA, check activity, RSSI, LQI, network topology and signal history. To read a model directly on the SNZB-06P24, choose **Clusters → Endpoint 1 → Basic (0x0000, in) → model (0x0005) → Read attribute**. Read back any value you write to confirm the device applied it.
-
-To inspect existing ZHA bindings, open **Binding → Read device** on a card. This reads the source device's table. To find what controls a light, open **Zigbee bindings → Read network** in the Toolkit sidebar, then filter the light's card by **Incoming**. Wake battery devices first. Unread sources can leave gaps. Opening the viewer only shows cached results.
-
-The **Map** in **Zigbee bindings** shows colored arrows from each source to its destination. Dashed lines connect a group to its known members. Select a device or line to inspect endpoints and clusters. The **List** shares the same filters. Neither view changes bindings.
 
 **Backup** lets you compare and transfer supported settings between devices of the same model and connection type. Check automation targets separately. **Firmware** displays version and update information only. For Zigbee2MQTT, use Z2M for bindings, cluster management and removal. Matter devices have no Zigbee tools.
 
