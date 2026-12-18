@@ -26,8 +26,8 @@ small,.insight time{font-size:12px;color:var(--muted)}
 .insight time{display:block;overflow-wrap:anywhere}
 .insight{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;background:color-mix(in srgb,var(--accent) 6%,var(--paper));border-radius:13px;padding:12px 14px}
 .insight b{display:block;overflow-wrap:anywhere;font-weight:600}.insight svg{width:35px;height:35px;stroke:var(--accent);stroke-width:1.55;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#timeout{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#timeout label{flex:1;min-width:94px}#timeout small{display:block}
+.setting{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.setting label{flex:1;min-width:94px}.setting small{display:block}
 button,input{background:var(--paper);min-height:38px;border:1px solid var(--line);border-radius:9px;font:inherit;padding:7px 9px;color:inherit}
 input{width:82px}button{cursor:pointer;color:var(--accent);font-weight:600}button:disabled{opacity:.5;cursor:default}
 [role=alert]{color:var(--error-color,#b42b3a);overflow-wrap:anywhere}
@@ -64,7 +64,8 @@ function layout(product, kind) {
     art: illustration(product),
     body: `
  <div class="insight"><div><small></small><b></b><time hidden></time></div><svg viewBox="0 0 40 40" aria-hidden="true">${icons[kind]}</svg></div>
- <form id="timeout" hidden><label for="delay"><span></span><small></small></label><input id="delay" type="number" required><button></button></form>
+ <form class="setting" id="timeout" hidden><label for="delay"><span></span><small></small></label><input id="delay" type="number" required><button></button></form>
+ <form class="setting" id="offset" hidden><label for="lux"><span></span><small></small></label><input id="lux" type="number" required><button></button></form>
  <div role="alert" hidden></div>`,
   };
 }
@@ -74,10 +75,12 @@ class SensorCard extends DeviceCard {
   }
   constructor() {
     super();
-    this.$("#timeout").onsubmit = (e) => {
-      e.preventDefault();
-      this.applyDelay();
-    };
+    for (const form of ["timeout", "offset"]) {
+      this.$("#" + form).onsubmit = (e) => {
+        e.preventDefault();
+        this.applySetting(form);
+      };
+    }
   }
   setConfig(config) {
     if (config.device !== undefined && typeof config.device !== "string")
@@ -85,15 +88,15 @@ class SensorCard extends DeviceCard {
     if (config.device !== this.deviceId) {
       this.deviceId = config.device;
       this.pending = null;
-      this.lastValue = null;
+      this.values = {};
       this.problem = "";
     }
     this.render();
   }
-  async applyDelay() {
+  async applySetting(key) {
     const h = this._hass,
-      input = this.$("#delay"),
-      e = this.delay;
+      input = this.$("#" + key + " input"),
+      e = this.values?.[key];
     if (
       this.preview ||
       this.inactive ||
@@ -119,7 +122,7 @@ class SensorCard extends DeviceCard {
     } finally {
       if (this.pending === job) {
         this.pending = null;
-        this.lastValue = null;
+        delete this.values[key];
         this.render();
       }
     }
@@ -239,7 +242,7 @@ class SensorCard extends DeviceCard {
         .join(" · ");
     }
 
-    this.delay =
+    const delay =
       !button &&
       !contact &&
       byKey(
@@ -247,32 +250,43 @@ class SensorCard extends DeviceCard {
         "presence_detection_timeout",
         "pir_o_to_u_delay",
         "ultrasonic_o_to_u_delay",
+        "detection_interval",
         "motion_timeout",
         "occupancy_timeout",
       );
-    const form = this.$("#timeout"),
-      e = this.delay;
-    form.hidden = !e;
-    if (e) {
-      const input = this.$("#delay"),
-        attrs = e.attributes;
+    const offset =
+      ["SNZB-03PR2", "SNZT-03P"].includes(product) &&
+      byKey("number", "illumination_offset", "illuminance_offset");
+    this.values ??= {};
+    for (const [key, entity, label, unit] of [
+      ["timeout", delay, t("无人延时", "Clear delay"), "s"],
+      ["offset", offset, t("照度补偿", "Illuminance offset"), "lx"],
+    ]) {
+      const form = this.$("#" + key);
+      form.hidden = !entity;
+      if (!entity) {
+        delete this.values[key];
+        form.querySelector("input").disabled = true;
+        form.querySelector("button").disabled = true;
+        continue;
+      }
+      const input = form.querySelector("input");
+      const attrs = entity.attributes;
       for (const k of ["min", "max", "step"])
         input[k] = attrs[k] ?? (k === "step" ? "any" : "");
-      if (e !== this.lastValue) {
-        this.lastValue = e;
-        input.value = live(e) ? e.state : "";
+      // A report for another setting must not discard the user's draft.
+      if (entity !== this.values[key]) {
+        this.values[key] = entity;
+        input.value = live(entity) ? entity.state : "";
       }
-      form.querySelector("span").textContent = t("无人延时", "Clear delay");
+      form.querySelector("span").textContent = label;
       form.querySelector("small").textContent =
         [attrs.min, attrs.max].filter((x) => x != null).join(" – ") +
         " " +
-        (attrs.unit_of_measurement || "s");
+        (attrs.unit_of_measurement || unit);
       form.querySelector("button").textContent = t("应用", "Apply");
       form.querySelector("button").disabled = input.disabled =
-        !live(e) ||
-        this.preview ||
-        !!this.pending ||
-        h.connection?.connected === false;
+        !live(entity) || !this.canControl(entity) || !!this.pending;
     }
     this.$("[role=alert]").hidden = !this.problem;
     this.$("[role=alert]").textContent = this.problem || "";

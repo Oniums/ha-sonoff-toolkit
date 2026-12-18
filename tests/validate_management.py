@@ -18,6 +18,7 @@ from zigpy.zcl.clusters.general import Basic
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from custom_components.sonoff_toolkit import attribute_validation as checks  # noqa: E402
+from custom_components.sonoff_toolkit import bindings  # noqa: E402
 
 
 def validate() -> None:
@@ -27,7 +28,7 @@ def validate() -> None:
     attr = dict(cluster, attribute=5)
     all_commands = {
         getattr(f, "_ws_command", None): f
-        for m in [zha, update, history, trace, logbook, device_registry, blueprint, checks]
+        for m in [zha, update, history, trace, logbook, device_registry, blueprint, checks, bindings]
         for f in vars(m).values()
         if hasattr(f, "_ws_schema")
     }
@@ -52,6 +53,8 @@ def validate() -> None:
         "trace/get": {"domain": "automation", "item_id": "example", "run_id": "sample"},
         "zha/device": device,
         "zha/devices": {},
+        "zha/groups": {},
+        bindings.BINDINGS: device,
         "zha/devices/reconfigure": device,
         "zha/devices/clusters": device,
         "zha/devices/clusters/attributes": cluster,

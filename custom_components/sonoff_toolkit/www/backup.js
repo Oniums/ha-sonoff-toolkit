@@ -29,6 +29,7 @@ const delays = Object.fromEntries(
     "presence_detection_timeout",
     "pir_o_to_u_delay",
     "ultrasonic_o_to_u_delay",
+    "detection_interval",
     "motion_timeout",
     "occupancy_timeout",
   ].map((k) => [k, ["number"]]),
@@ -39,7 +40,9 @@ const policy = (d) =>
     : model(d) === "SNZB-09P"
       ? siren
       : /^SNZ[BT]-(03P(R2)?|06P)$/.test(model(d))
-        ? delays
+        ? ["SNZB-03PR2", "SNZT-03P"].includes(model(d))
+          ? { ...delays, illumination_offset: radar.illumination_offset }
+          : delays
         : {};
 function accepts(spec, state, value) {
   if (

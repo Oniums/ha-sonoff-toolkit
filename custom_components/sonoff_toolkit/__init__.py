@@ -11,6 +11,8 @@ async def async_setup_entry(hass, entry):
     quirks = await async_import_module(hass, f"{__name__}.quirks")
     entries = quirks.register_entries()
     entry.async_on_unload(lambda: quirks.unregister_entries(entries))
+    inching = await async_import_module(hass, f"{__name__}.inching")
+    inching.register_inching(hass, entry, entries)
     active = True
 
     def deactivate() -> None:

@@ -53,7 +53,7 @@ def test_existing_radar_does_not_disable_siren():
     other = replace(ENTRIES[2], source=None)
     registry.register(other)
     owned = register_entries(registry)
-    assert owned == ENTRIES[:2]
+    assert owned == ENTRIES[:2] + ENTRIES[3:]
     unregister_entries(owned, registry)
     assert list(registry) == [other]
 
@@ -80,7 +80,9 @@ def test_with_full_upstream_registry():
     before = tuple(DEVICE_REGISTRY)
     entries = register_entries()
     try:
-        assert entries == ENTRIES
+        assert entries[:len(ENTRIES)] == ENTRIES
+        assert len(entries) == len(ENTRIES) + 19
+        assert register_entries() == ()
     finally:
         unregister_entries(entries)
     assert tuple(DEVICE_REGISTRY) == before

@@ -373,3 +373,86 @@ test("Z2M relays use only the selected endpoints for incoming rules and previews
     0,
   );
 });
+
+test("inching requires an eligible, live ZHA device and explicit confirmation", async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 360, height: 820 });
+  await p.evaluate(() => {
+    for (const [model, via] of [
+      ["MINI-ZB2GS", "zha"],
+      ["MINI-ZB2GS-L", "zha"],
+      ["MINI-ZB2GS", "mqtt"],
+      ["ZBMINIR2", "zha"],
+    ]) {
+      const id = add(model, via, model);
+      entry(id, "switch." + id, "off", "Relay");
+    }
+    refresh({ services: { sonoff_toolkit: { set_inching: {} } } });
+    window.calls = [];
+    window.accept = false;
+    window.confirm = (msg) => {
+      window.promptText = msg;
+      return accept;
+    };
+  });
+  const block = p.locator("#inching:visible");
+  assert.equal(await block.count(), 2);
+  const dual = block.first();
+  await dual.locator("summary").click();
+  await dual.locator("[name=channel]").selectOption("2");
+  await dual.locator("[name=mode]").selectOption("off");
+  await dual.locator("[name=enabled]").check();
+  const delay = dual.locator("[name=seconds]");
+  const apply = dual.locator("button");
+  await delay.fill("1.2");
+  await apply.click();
+  assert.equal(await p.evaluate(() => window.promptText), undefined);
+  await delay.fill("1.5");
+  await apply.click();
+  assert.match(await p.evaluate(() => promptText), /通道 2.*\n1.5 s → 自动关/);
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  await p.evaluate(() => (window.accept = true));
+  await apply.click();
+  assert.deepEqual(await p.evaluate(() => calls), [
+    [
+      "sonoff_toolkit",
+      "set_inching",
+      { device_id: "d0", channel: 2, enabled: true, mode: "off", seconds: 1.5 },
+    ],
+  ]);
+  assert.equal(await delay.inputValue(), "");
+  assert.match(await dual.locator("output").textContent(), /确认命令/);
+  await p.evaluate(() => refresh({ connection: { connected: false } }));
+  assert.equal(await apply.isDisabled(), true);
+  await p.evaluate(() => refresh({ user: { is_admin: false } }));
+  assert.equal(await block.count(), 0);
+});
+
+test("inching ignores stale confirmation and never reuses a form across devices", async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    for (const id of [add("ZBMicro", "zha", "A"), add("ZBMicro", "zha", "B")])
+      entry(id, "switch." + id, "on", "USB");
+    h.services = { sonoff_toolkit: { set_inching: {} } };
+    const card = (window.manual = document.createElement(
+      "sonoff-toolkit-entities-card",
+    ));
+    card.setConfig({ device: "d0" });
+    card.hass = h;
+    document.body.append(card);
+    window.calls = [];
+    window.confirm = () => {
+      manual.setConfig({ device: "d1" });
+      return true;
+    };
+  });
+  const form = p.locator("#inching:visible");
+  await form.locator("summary").click();
+  await form.locator("[name=mode]").selectOption("on");
+  await form.locator("[name=seconds]").fill("360");
+  await form.locator("button").click();
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  assert.equal(await form.locator("[name=seconds]").inputValue(), "");
+  await p.evaluate(() => (manual.preview = true));
+  assert.equal(await form.count(), 0);
+});

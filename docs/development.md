@@ -27,6 +27,16 @@ The SNZB-06P24 handler and tests adapt [zigpy/zha-device-handlers PR 4907](https
 
 The SNZB-09P handler and device tests come from [zigpy/zha-device-handlers PR 5136](https://github.com/zigpy/zha-device-handlers/pull/5136), commit [957545d](https://github.com/Oniums/zha-device-handlers/commit/957545d5c31c8b7604839555260addc3eeed4cec). The packaging adaptation builds the entries in an isolated registry so enabling and disabling the integration controls their lifetime. The original project and this distribution use the [Apache License 2.0](../LICENSE).
 
+## ZHA profile validation
+
+The [SONOFF converter snapshot](https://github.com/Koenkk/zigbee-herdsman-converters/blob/1bd479101c885596a92fd93f813dc59cbccf8585/src/devices/sonoff.ts) is the field reference. The [ZHA registry](https://github.com/zigpy/zha/blob/2.5.2/zha/quirks.py) and [upstream SONOFF handlers](https://github.com/zigpy/zha-device-handlers/tree/2.5.1/zhaquirks/sonoff) define the tested extension boundary. No Z2M runtime is required.
+
+- [Sensors](../custom_components/sonoff_toolkit/quirks/sensors.py) require SONOFF and the FC11 server on endpoint 1. Verify contact tamper and recovery separately from IAS opening, and read offsets back after writing negative, zero and positive values. Confirm how SNZB-02M reports pressure before adding another pressure sensor.
+- [Composition](../custom_components/sonoff_toolkit/quirks/augment.py) builds per-model entries from an allowlist of v2 factories. Preserve each upstream filter, cluster behavior, child assignment and trigger. When updating dependencies, run [profile](../tests/test_profiles.py) and [registry](../tests/test_registry.py) tests before widening the version check. Compare S60 before and after 0x2003, ZBM5 child channels, ZBMINIL2 KeepAlive and custom-handler priority. Removing the registration restores the original match for the next ZHA device resolution.
+- [Switches](../custom_components/sonoff_toolkit/quirks/switches.py) use live FC11 reports for extra actions. Check client OnOff toggle and FC11 events per channel, including a restart without replay. Verify [inching](../tests/test_inching.py) on an isolated test load in both directions, then disable it. Test for stale selections and unavailable devices. A default response acknowledges the command only.
+- [Metering](../custom_components/sonoff_toolkit/quirks/metering.py) distinguishes signed power from positive energy counters. Compare each reading against a reference meter, check import and export, midnight rollover and readings after switch-off. Check for other standard-cluster meters before selecting one for the energy dashboard. Limits are opt-in. Do not test overloads on live appliances.
+- Hardware checks remain open. This iteration does not issue calibration or history-clear commands, edit step sequences, or implement compound protection packets. The [catalog](devices.md#zha-profiles) lists per-model scope.
+
 ## Running the tests
 
 Run these commands from the repository root in a Python 3.14 virtual environment. For a full run, use the HA requirements below instead of installing the smaller set separately.
@@ -55,6 +65,12 @@ python tests/validate_management.py
 python tests/validate_package.py
 git diff --check
 ```
+
+### Reading ZHA bindings
+
+The admin-only `sonoff_toolkit/bindings` WebSocket command returns in-memory snapshots without an IEEE argument. With an IEEE it reads that source via `Mgmt_Bind_req`, validates each page and replaces only complete tables. A failed retry keeps the last complete rows and timestamp. A coordinator cannot be queried as a source. Reloading Toolkit clears the cache and replacing a ZHA device invalidates its snapshot.
+
+The card and sidebar use the same [viewer](../custom_components/sonoff_toolkit/www/bindings.js). Incoming routes are derived from actual source records and currently known ZHA group members. The compatibility query is only for the bind/unbind form. The browser sequences confirmed network reads, skips offline devices and stops scheduling work on close. [Table tests](../tests/test_bindings.py) use Zigpy wire types. [Card tests](../tests/devices-card.cjs) cover direction filters, group members, incomplete coverage, cancellation and administrator access.
 
 ### Release checks
 

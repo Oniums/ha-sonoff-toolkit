@@ -3,11 +3,34 @@
     "step": {
       "user": {
         "title": "Activar Toolkit for SONOFF",
-        "description": "Oniums mantiene esta integración de código abierto de forma independiente. No representa a SONOFF. Al aplicar la compatibilidad con un SNZB-09P o SNZB-06P24 ya vinculado, ZHA puede reiniciarse y los dispositivos Zigbee podrían quedar temporalmente sin conexión."
+        "description": "Oniums mantiene esta integración de código abierto de forma independiente. No representa a SONOFF. Al aplicar nuevas reglas a dispositivos ya vinculados, ZHA puede reiniciarse y los dispositivos Zigbee podrían quedar temporalmente sin conexión."
       }
     },
     "abort": {
       "already_configured": "Toolkit for SONOFF ya está configurado."
+    }
+  },
+  "services": {
+    "set_inching": {
+      "name": "Configurar el modo de pulso",
+      "description": "El relé cambiará de estado tras la demora en las próximas maniobras. El dispositivo no permite leer este ajuste.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo ZHA"
+        },
+        "channel": {
+          "name": "Canal (2 solo para MINI-ZB2GS)"
+        },
+        "enabled": {
+          "name": "Activar modo de pulso"
+        },
+        "mode": {
+          "name": "Estado final tras la demora"
+        },
+        "seconds": {
+          "name": "Demora en segundos"
+        }
+      }
     }
   }
 }

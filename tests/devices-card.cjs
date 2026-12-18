@@ -109,6 +109,12 @@ function setup() {
           return { automation: ["automation.door"] };
         case "zha/devices":
           return rows;
+        case "zha/groups":
+          return window.groups || [];
+        case "sonoff_toolkit/bindings":
+          if (!data.ieee) return window.cache || {};
+          if (window.readTable) return window.readTable(data.ieee);
+          return { rows: [], time: 1770000000 };
         case "zha/devices/bindable":
           if (window.noMatches) return [];
           return rows.filter(
@@ -458,4 +464,149 @@ test("automatic card retains an open draft, scopes each action and never retarge
     btn.click();
   });
   assert.equal(await p.evaluate(() => writes.length), 1);
+});
+
+test("binding viewer uses complete records, distinguishes directions, groups and stale rows", async (t) => {
+  const p = await demo(t);
+  const s = p.locator(radar);
+  await p.evaluate(() => {
+    const addr = (id) => h.devices[id].identifiers[0][1];
+    const row = {
+      source: addr("radar"),
+      source_ep: 1,
+      cluster: 6,
+      label: "On/Off",
+      target: addr("light"),
+      target_ep: 2,
+    };
+    const direct = { ...row, source: addr("remote"), target: addr("radar") };
+    const group = {
+      source: addr("remote"),
+      source_ep: 3,
+      cluster: 8,
+      label: "Level",
+      group: 42,
+    };
+    window.groups = [
+      {
+        group_id: 42,
+        name: "Kitchen <b>1</b>",
+        members: [{ endpoint_id: 7, device: { ieee: addr("radar") } }],
+      },
+    ];
+    window.cache = {
+      [addr("radar")]: {
+        time: 1770000000,
+        rows: [
+          row,
+          row,
+          { ...row, target: addr("coordinator") },
+          { ...row, target: "10:20:30:40:50:60:70:80" },
+        ],
+      },
+      [addr("remote")]: { time: 1770000000, rows: [direct, group] },
+    };
+    window.readTable = (id) => ({ ...cache[id], error: "timeout" });
+    window.radio = () =>
+      calls
+        .filter((c) => c.type === "sonoff_toolkit/bindings" && c.ieee)
+        .map((c) => c.ieee);
+  });
+  await s.locator("#binding").click();
+  const v = s.locator("sonoff-toolkit-bindings");
+  const routes = v.locator("#results article");
+  await routes.first().waitFor();
+  assert.deepEqual(await p.evaluate(() => radio()), []);
+  assert.equal(await routes.count(), 4);
+  assert.match(await v.locator("#results").textContent(), /重复 ×2/);
+  assert.match(await v.locator("#results").textContent(), /目标未识别/);
+  assert.match(await v.locator("#results").textContent(), /EP 2/);
+  assert.match(await v.locator("#results").textContent(), /已隐藏协调器/);
+  await v.locator("select").selectOption("in");
+  assert.equal(await routes.count(), 2);
+  await v.locator("input").fill("0x002a");
+  assert.equal(await routes.count(), 1);
+  assert.match(await routes.textContent(), /Kitchen <b>1<\/b>/);
+  assert.match(await routes.textContent(), /EP 7/);
+  assert.equal(await routes.locator("b").count(), 0);
+  await v.locator("input").clear();
+  await v.locator("select").selectOption("coordinator");
+  assert.equal(await routes.count(), 1);
+  await v.locator("#read").click();
+  assert.deepEqual(await p.evaluate(() => radio()), [
+    "00:11:22:33:10:ab:cd:ef",
+  ]);
+  assert.match(await v.locator("#status").textContent(), /超时/);
+  assert.match(await routes.textContent(), /上次结果/);
+  await v.locator("select").selectOption("all");
+  assert.equal(await routes.count(), 5);
+  await p.setViewportSize({ width: 320, height: 730 });
+  assert.ok(
+    await v.evaluate(
+      (el) =>
+        el.shadowRoot.querySelector(".wrap").scrollWidth <= el.clientWidth + 1,
+    ),
+  );
+  await p.evaluate(() => refresh({ user: { is_admin: false } }));
+  assert.equal(await v.isVisible(), false);
+  assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+test("network binding reads require confirmation, skip offline devices and stop after the active request", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const orig = h.callWS;
+    h.callWS = async (data) => {
+      const result = await orig(data);
+      if (data.type === "zha/devices")
+        return result.map((d) => ({
+          ...d,
+          available: d.device_reg_id !== "first",
+        }));
+      return result;
+    };
+    window.confirm = () => false;
+    window.radio = () =>
+      calls
+        .filter((c) => c.type === "sonoff_toolkit/bindings" && c.ieee)
+        .map((c) => c.ieee);
+    window.readTable = () =>
+      new Promise(
+        (resolve) =>
+          (window.finish = () => resolve({ rows: [], time: 1770000000 })),
+      );
+  });
+  const card = p.locator(radar);
+  await card.locator("#binding").click();
+  const other = card.locator("sonoff-toolkit-bindings");
+  await other.locator("#read").waitFor();
+  const block = p.locator("#binding-center");
+  await block.locator(":scope > summary").click();
+  const v = block.locator("sonoff-toolkit-bindings");
+  await v.locator("#scan").click();
+  assert.deepEqual(await p.evaluate(() => radio()), []);
+  await p.evaluate(() => (window.confirm = () => true));
+  await v.locator("#scan").click();
+  await v.locator("#stop").click();
+  await p.evaluate(() => finish());
+  await v.locator("#status").filter({ hasText: "已停止" }).waitFor();
+  assert.equal(await p.evaluate(() => radio().length), 1);
+  await p.evaluate(
+    () => (window.readTable = () => ({ rows: [], time: 1770000000 })),
+  );
+  await v.locator("#scan").click();
+  await v.locator("#stop").waitFor({ state: "hidden" });
+  const addresses = await p.evaluate(() =>
+    ["radar", "second", "remote", "light"].map(
+      (id) => h.devices[id].identifiers[0][1],
+    ),
+  );
+  assert.deepEqual(await p.evaluate(() => radio().slice(1)), addresses);
+  assert.match(await v.locator("#coverage").textContent(), /4 \/ 5/);
+  assert.match(await other.locator("#coverage").textContent(), /4 \/ 5/);
+  await v.locator("#sources summary").click();
+  assert.match(await v.locator("#sources").textContent(), /离线/);
+  await p.evaluate(() => refresh({ user: { is_admin: false } }));
+  assert.equal(await block.isVisible(), false);
+  assert.deepEqual(await p.evaluate(() => writes), []);
 });

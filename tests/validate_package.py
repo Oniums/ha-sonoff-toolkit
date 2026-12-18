@@ -73,7 +73,7 @@ def verify(files: dict[str, bytes], expected: str) -> None:
             continue
         relative = name.removeprefix(BASE)
         require(name.startswith(BASE) and bool(re.fullmatch(
-            r"(?:(?:quirks/)?[a-z_][a-z0-9_]*\.py|manifest\.json|translations/(?:en|zh-Hans|es)\.json"
+            r"(?:(?:quirks/)?[a-z_][a-z0-9_]*\.py|services\.yaml|manifest\.json|translations/(?:en|zh-Hans|es)\.json"
             r"|www/devices/(?:[A-Za-z0-9_-]+\.png|NOTICE\.md|LICENSE|SHA256SUMS)"
             r"|brand/icon(?:@2x)?\.png|www/[a-z0-9-]+\.js|www/blueprints/[a-z0-9-]+\.yaml)",
             relative)), f"unexpected package path {name}")
@@ -92,7 +92,10 @@ def verify(files: dict[str, bytes], expected: str) -> None:
                 require(link.startswith("./") and str(PurePosixPath(name).parent / link) in files,
                         f"missing module {name} -> {link}")
     for path in ["__init__.py", "config_flow.py", "membership.py", "attribute_validation.py",
-                 "dashboard.py", "const.py", "quirks/__init__.py", "quirks/snzb09p.py",
+                 "dashboard.py", "const.py", "services.yaml", "inching.py", "www/inching.js",
+                 "bindings.py", "www/bindings.js",
+                 "quirks/augment.py", "quirks/sensors.py", "quirks/switches.py", "quirks/metering.py",
+                 "quirks/__init__.py", "quirks/snzb09p.py",
                  "quirks/snzb06p24.py", "www/dashboard.js", "www/scenes.js", "manifest.json",
                  "brand/icon.png", "brand/icon@2x.png"]:
         require(bool(files.get(BASE + path)), f"missing {path}")
@@ -113,13 +116,17 @@ def verify(files: dict[str, bytes], expected: str) -> None:
     require(manifest["documentation"] == REPO and manifest["issue_tracker"] == REPO + "/issues",
             "repository links")
     for lang in ("en", "zh-Hans", "es"):
-        config = json.loads(files[BASE + f"translations/{lang}.json"])["config"]
+        translation = json.loads(files[BASE + f"translations/{lang}.json"])
+        config = translation["config"]
+        action = translation["services"]["set_inching"]
+        require(set(action["fields"]) == {"device_id", "mode", "enabled", "channel", "seconds"}
+                and action["name"] and action["description"], f"inching translation {lang}")
         require(bool(config["abort"]["already_configured"]) and
                 all(config["step"]["user"][k] for k in ("title", "description")), lang)
     for icon, size in (("icon", 256), ("icon@2x", 512)):
         check_png(files[BASE + f"brand/{icon}.png"], size)
     require({n for n in files if n.endswith(".yaml")} ==
-            {BASE + f"www/blueprints/{name}-v1.yaml" for name in BLUEPRINTS}, "blueprint paths")
+            {BASE + f"www/blueprints/{name}-v1.yaml" for name in BLUEPRINTS} | {BASE + "services.yaml"}, "blueprint paths")
 
 
 def check_readmes(english: str, chinese: str) -> None:

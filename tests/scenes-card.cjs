@@ -84,6 +84,13 @@ function setup(models) {
         null,
         { friendly_name: "人体感应" },
       );
+      if (i === 3)
+        add(id, "number.offset3", "-21", "illuminance", "illumination_offset", {
+          min: -1000,
+          max: 1000,
+          step: 1,
+          unit_of_measurement: "lx",
+        });
       if (i === 2 || i === 8) {
         add(id, "number.delay" + i, "30", null, "presence_detection_timeout", {
           min: 5,
@@ -933,4 +940,20 @@ test("a future button slot keeps the entire map in the native editor", async (t)
   assert.notEqual(await c.locator("#bp-name").inputValue(), "Extended map");
   assert.ok(await c.locator("#bp-create").isDisabled());
   assert.deepEqual(await p.evaluate(() => writes), []);
+});
+
+
+test("PIR compensation is scoped to the chosen device and uses the HA bounds", async (t) => {
+  const p = await demo(t);
+  const card = p.locator(tag(models[3]));
+  assert.equal(await card.locator("#lux").inputValue(), "-21");
+  assert.equal(await p.locator(tag(models[4])).locator("#lux").isVisible(), false);
+  await card.locator("#lux").fill("-1001");
+  await card.locator("#offset button").click();
+  assert.deepEqual(await p.evaluate(() => writes), []);
+  await card.locator("#lux").fill("0");
+  await card.locator("#offset button").click();
+  assert.deepEqual(await p.evaluate(() => writes), [
+    ["number", "set_value", {entity_id: "number.offset3", value: 0}],
+  ]);
 });

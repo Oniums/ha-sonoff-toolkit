@@ -8,6 +8,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.loader import async_get_integration
 
 from .attribute_validation import CHECK_ATTRIBUTE, check_attribute
+from .bindings import BINDINGS, BindingTables, websocket_bindings
 from .const import DOMAIN
 from .membership import async_track_departures
 
@@ -29,6 +30,17 @@ async def async_register_card(hass, entry):
         hass.data[path] = True
 
     await async_track_departures(hass, entry)
+    tables = BindingTables()
+    hass.data[BINDINGS] = tables
+
+    def clear_bindings() -> None:
+        """Discard only this setup's in-memory tables on entry unload."""
+        if hass.data.get(BINDINGS) is tables:
+            del hass.data[BINDINGS]
+
+    entry.async_on_unload(clear_bindings)
+    if BINDINGS not in hass.data.get(websocket_api.DOMAIN, {}):
+        websocket_api.async_register_command(hass, websocket_bindings)
     if CHECK_ATTRIBUTE not in hass.data.get(websocket_api.DOMAIN, {}):
         websocket_api.async_register_command(hass, check_attribute)
     url = f"{path}/dashboard.js"

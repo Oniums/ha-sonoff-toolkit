@@ -1,6 +1,36 @@
 {
   "config": {
-    "step": {"user": {"title": "启用 Toolkit for SONOFF", "description": "这是由 Oniums 独立维护的非官方开源集成，维护者不代表 SONOFF。启用后可使用设备卡片和自动化蓝图。首次为已配对的 SNZB-09P 或 SNZB-06P24 应用适配规则时，ZHA 可能重载，期间 Zigbee 设备会短暂不可用。"}},
-    "abort": {"already_configured": "已配置 Toolkit for SONOFF。"}
+    "step": {
+      "user": {
+        "title": "启用 Toolkit for SONOFF",
+        "description": "这是由 Oniums 独立维护的非官方开源集成，维护者不代表 SONOFF。启用后可使用设备卡片和自动化蓝图。首次为已配对的设备应用新适配规则时，ZHA 可能重载，期间 Zigbee 设备会短暂不可用。"
+      }
+    },
+    "abort": {
+      "already_configured": "已配置 Toolkit for SONOFF。"
+    }
+  },
+  "services": {
+    "set_inching": {
+      "name": "配置点动",
+      "description": "设置继电器延时后的动作，会影响之后的开关操作。设备不提供此配置的回读。",
+      "fields": {
+        "device_id": {
+          "name": "ZHA 设备"
+        },
+        "channel": {
+          "name": "通道（仅 MINI-ZB2GS 可选 2）"
+        },
+        "enabled": {
+          "name": "启用点动"
+        },
+        "mode": {
+          "name": "延时后的状态（off 关，on 开）"
+        },
+        "seconds": {
+          "name": "延时（秒）"
+        }
+      }
+    }
   }
 }

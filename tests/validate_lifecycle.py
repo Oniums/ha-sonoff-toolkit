@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from custom_components import sonoff_toolkit as toolkit  # noqa: E402
 from custom_components.sonoff_toolkit.const import DOMAIN  # noqa: E402
+from custom_components.sonoff_toolkit.bindings import BINDINGS, BindingTables  # noqa: E402
 from custom_components.sonoff_toolkit.membership import CHANNEL  # noqa: E402
 
 
@@ -63,6 +64,8 @@ async def exercise(directory: str, *, restart: bool) -> None:
             # No ZHA entry is a valid state during initial HA configuration.
             assert await toolkit.async_setup_entry(hass, entry)
             command = hass.data[websocket_api.DOMAIN][CHANNEL]
+            assert isinstance(hass.data[BINDINGS], BindingTables)
+            binding_command = hass.data[websocket_api.DOMAIN][BINDINGS]
             await startup.call_args.args[1](hass)
             reload_zha.assert_not_called()
             assert await toolkit.async_unload_entry(hass, entry)
@@ -70,10 +73,12 @@ async def exercise(directory: str, *, restart: bool) -> None:
             entries.return_value = [zha]
             for cycle in range(2):
                 assert await toolkit.async_setup_entry(hass, entry)
+                assert hass.services.has_service(DOMAIN, "set_inching")
                 assert frontend.async_panel_exists(hass, "sonoff-toolkit")
                 assert hass.data[frontend.DATA_EXTRA_MODULE_URL] == {url}
                 assert hass.http.async_register_static_paths.await_count == 1
                 assert hass.data[websocket_api.DOMAIN][CHANNEL] is command
+                assert hass.data[websocket_api.DOMAIN][BINDINGS] is binding_command
                 assert len(gateway._listeners[ZHA_GW_MSG_DEVICE_LEFT]) == 1
                 assert len(gateway._listeners[ZHA_GW_MSG_DEVICE_JOINED]) == 1
                 refresh = startup.call_args.args[1]
@@ -103,8 +108,10 @@ async def exercise(directory: str, *, restart: bool) -> None:
                 await entry._async_process_on_unload(hass)
                 assert not frontend.async_panel_exists(hass, "sonoff-toolkit")
                 assert not hass.data[frontend.DATA_EXTRA_MODULE_URL]
+                assert not hass.services.has_service(DOMAIN, "set_inching")
                 assert tuple(DEVICE_REGISTRY) == original
                 assert CHANNEL not in hass.data
+                assert BINDINGS not in hass.data
                 assert not any(gateway._listeners.values())
                 with patch(f"{toolkit.__name__}.quirks.needs_reload", return_value=True):
                     await refresh(hass)

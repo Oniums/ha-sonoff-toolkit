@@ -1,0 +1,505 @@
+// ZHA's compatible-target query is independent of the device's actual ZDO table.
+import { deviceLabel, ieee } from "./identity.js";
+import { localize } from "./locale.js";
+
+// Keep open card and sidebar views in sync within this HA session only.
+const views = new Set();
+const command = "sonoff_toolkit/bindings";
+const hex = (n) => "0x" + n.toString(16).padStart(4, "0").toUpperCase();
+const key = (id) => id?.toLowerCase();
+const clean = (text) => String(text).toLowerCase().replaceAll(":", "");
+const node = (tag, text, cls) => {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  if (cls) item.className = cls;
+  return item;
+};
+const errors = {
+  offline: ["离线", "Offline"],
+  unsupported: ["设备不支持查询", "Read not supported"],
+  rejected: ["设备拒绝读取", "Read rejected"],
+  timeout: ["超时，请唤醒设备后重试", "Timed out. Wake the device and retry."],
+  busy: [
+    "有其他读取任务，请稍后重试",
+    "Another read is running. Retry shortly.",
+  ],
+  incomplete: ["分页不完整，请重试", "Incomplete table. Retry."],
+  failed: ["读取失败", "Read failed"],
+};
+const css = `
+:host{display:block;min-width:0;--ink:var(--primary-text-color,#182639);--sub:var(--secondary-text-color,#596a7b);--line:var(--divider-color,#d7e2e9);--blue:var(--primary-color,#0284c7);--paper:var(--card-background-color,#fff);color:var(--ink);font-size:14px;container-type:inline-size}
+*{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+[hidden],:empty:not(input,progress){display:none!important}
+.wrap{display:grid;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
+header,.bar,.metadata{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{justify-content:space-between}strong{font-weight:600}
+small,summary,.metadata{font-size:12px;color:var(--sub);line-height:1.5}
+button,select,input{font:inherit;color:inherit;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--paper);padding:8px;min-height:38px;max-width:100%}
+select,input{flex:1 1 130px}button,summary{cursor:pointer}button{color:var(--blue);font-weight:550}
+button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue)}
+summary{color:var(--blue);padding:5px 0}progress{width:100%;height:6px;accent-color:var(--blue)}
+#results,#sources>div{display:grid;max-height:420px;overflow:auto;overscroll-behavior:contain;gap:8px}
+article{border:1px solid var(--line);border-radius:11px;display:grid;gap:7px;padding:11px}
+.route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
+.end{display:grid;gap:2px;line-height:1.4}.arrow{color:var(--blue);font-size:19px}.metadata{justify-content:space-between}
+.chip{border-radius:6px;padding:3px 7px;font-weight:600;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,var(--paper))}
+.warn{color:var(--warning-color,#a65a00)}.unit{display:flex;align-items:center;justify-content:space-between;gap:8px}
+@container(max-width:480px){.route{grid-template-columns:1fr;gap:4px}.arrow{display:none}.end+.arrow+.end:before{content:"↓";color:var(--blue)}.wrap{padding:10px}.bar button{flex:auto}}
+`;
+
+class BindingView extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).innerHTML = `<style>${css}</style>
+    <div class="wrap">
+      <header><strong></strong><small id="coverage"></small></header>
+      <small id="hint"></small>
+      <div class="bar"><button id="read"></button><button id="scan"></button><button id="stop" hidden></button></div>
+      <progress hidden></progress><small id="status" role="status"></small>
+      <div class="bar"><input type="search"><select></select></div>
+      <div id="results"></div><details id="sources"><summary></summary><div></div></details>
+    </div>`;
+    this.$ = (s) => this.shadowRoot.querySelector(s);
+    this.$("input").oninput = this.$("select").onchange = () => this.render();
+    this.$("#stop").onclick = () => {
+      if (this.job) this.job.stop = true;
+      this.progress();
+    };
+    this.$("#read").onclick = () => this.scan([this.focusId]);
+    this.$("#scan").onclick = () => {
+      if (this.job || !this.valid()) return;
+      const targets = this.sources.filter(
+        (id) => this.devices.get(id).available !== false,
+      );
+      if (
+        targets.length &&
+        confirm(
+          this.t(
+            "将逐台读取 " +
+              targets.length +
+              " 台在线 ZHA 设备的绑定表，可能需要几分钟。不会修改绑定。",
+            "Read binding tables on " +
+              targets.length +
+              " online ZHA devices in sequence? This can take several minutes and will not change any bindings.",
+          ),
+        )
+      )
+        this.scan(targets);
+    };
+  }
+  disconnectedCallback() {
+    views.delete(this);
+    this.session = null;
+    this.job = null;
+  }
+  async start(h, valid, focusId = null, knownDevices = null) {
+    const session = (this.session = {});
+    this.valid = () => this.session === session && this.isConnected && valid();
+    this.focusId = key(focusId);
+    this.t = (zh, en) => localize(h, zh, en);
+    const t = this.t;
+    this.$("strong").textContent = t("绑定记录", "Binding records");
+    this.$("#read").textContent = t("读取本机", "Read device");
+    this.$("#read").hidden = !focusId;
+    this.$("#scan").textContent = t("读取全网", "Read network");
+    this.$("#read").disabled = this.$("#scan").disabled = true;
+    this.$("#stop").textContent = t("停止", "Stop");
+    this.$("#status").textContent = t(
+      "正在加载绑定记录…",
+      "Loading binding records…",
+    );
+    this.$("input").placeholder = t(
+      "设备、群组或簇",
+      "Device, group or cluster",
+    );
+    this.$("input").setAttribute("aria-label", this.$("input").placeholder);
+    this.$("select").setAttribute("aria-label", t("绑定类型", "Binding type"));
+    const options = [
+      ["default", "设备和群组", "Devices and groups"],
+      ...(focusId
+        ? [
+            ["out", "本机发出", "Outgoing"],
+            ["in", "指向本机", "Incoming"],
+          ]
+        : []),
+      ["group", "群组", "Groups"],
+      ["review", "需检查", "Review"],
+      ["coordinator", "协调器", "Coordinator"],
+      ["all", "全部绑定", "All bindings"],
+    ];
+    this.$("select").replaceChildren(
+      ...options.map(([value, zh, en]) => new Option(t(zh, en), value)),
+    );
+    this.$("#hint").textContent = focusId
+      ? t(
+          "绑定表保存在源设备上。查看谁控制本机需读取其他设备。电池设备请先唤醒。",
+          "Bindings live on the source. Read other devices to find incoming links. Wake battery devices first.",
+        )
+      : t(
+          "从各设备的绑定表查看源设备、目标和群组。可先展开「各设备读取状态」单独读取。",
+          "See sources, targets and groups. Expand Source status to read individual devices.",
+        );
+    try {
+      const [devices, groups, snapshots] = await Promise.all([
+        knownDevices || h.callWS({ type: "zha/devices" }),
+        h.callWS({ type: "zha/groups" }).catch(() => null),
+        h.callWS({ type: command }),
+      ]);
+      if (!this.valid()) return;
+      this.h = h;
+      this.devices = new Map(
+        devices
+          .filter(
+            (d) =>
+              d.ieee &&
+              !d.is_green_power &&
+              /^(?:[a-f0-9]{2}:){7}[a-f0-9]{2}$/i.test(d.ieee),
+          )
+          .map((d) => [key(d.ieee), d]),
+      );
+      this.groups = new Map((groups || []).map((g) => [g.group_id, g]));
+      this.groupError = !groups;
+      this.sources = [...this.devices]
+        .filter(([, d]) => !d.active_coordinator && d.nwk !== 0)
+        .map(([id]) => id);
+      this.snapshots = { ...snapshots };
+      views.add(this);
+      this.$("#status").textContent = "";
+      this.render();
+    } catch {
+      if (this.valid())
+        this.$("#status").textContent = t(
+          "无法加载绑定表，请重新打开。",
+          "Could not load bindings. Reopen this view.",
+        );
+    }
+  }
+  name(id) {
+    const row = this.devices.get(id);
+    if (!row) return id;
+    if (row.active_coordinator || row.nwk === 0)
+      return this.t("协调器", "Coordinator");
+    const d = this.h.devices?.[row.device_reg_id];
+    return d && key(ieee(d)) === id
+      ? deviceLabel(this.h, d)
+      : [row.name || row.model, id].filter(Boolean).join(" · ");
+  }
+  progress() {
+    const job = this.job,
+      meter = this.$("progress");
+    meter.hidden = this.$("#stop").hidden = !job || job.total < 2;
+    this.$("#read").disabled = !!job || !this.sources.includes(this.focusId);
+    this.$("#scan").disabled =
+      !!job ||
+      !this.sources.some((id) => this.devices.get(id).available !== false);
+    if (!job) return;
+    meter.max = job.total;
+    meter.value = job.index;
+    this.$("#stop").disabled = !!job.stop;
+    this.$("#status").textContent = job.stop
+      ? this.t("本次读取结束后停止", "Stopping after this read")
+      : [
+          this.t("正在读取", "Reading"),
+          job.index + 1 + "/" + job.total,
+          this.name(job.id),
+        ].join(" · ");
+  }
+  async scan(ids) {
+    if (
+      !this.valid() ||
+      this.job ||
+      !ids.length ||
+      !ids.every((id) => this.sources?.includes(id))
+    )
+      return;
+    const job = (this.job = { total: ids.length, index: 0, id: ids[0] });
+    for (const b of this.shadowRoot.querySelectorAll("#sources button"))
+      b.disabled = true;
+    for (const id of ids) {
+      if (!this.valid() || this.job !== job || job.stop) break;
+      job.id = id;
+      this.progress();
+      let response;
+      try {
+        response = await this.h.callWS({ type: command, ieee: id });
+      } catch {
+        response = { ...this.snapshots[id], error: "failed" };
+      }
+      if (!this.valid() || this.job !== job) return;
+      this.snapshots[id] = response || { error: "failed" };
+      for (const other of views) {
+        if (
+          other === this ||
+          !other.valid() ||
+          other.h.connection !== this.h.connection ||
+          other.h.user?.id !== this.h.user?.id ||
+          !other.sources.includes(id) ||
+          this.snapshots[id].error === "busy"
+        )
+          continue;
+        other.snapshots[id] = this.snapshots[id];
+        other.render();
+      }
+      job.index++;
+      if (job.index < ids.length && !job.stop) {
+        job.id = ids[job.index];
+        this.render();
+        await new Promise((done) => setTimeout(done, 200));
+      }
+    }
+    if (!this.valid() || this.job !== job) return;
+    this.job = null;
+    this.stopped = !!job.stop;
+    this.render();
+  }
+  render() {
+    if (!this.devices || !this.valid()) return;
+    this.progress();
+    const t = this.t,
+      focus = this.focusId,
+      records = new Map();
+    const sources = this.$("#sources>div");
+    sources.replaceChildren();
+    let complete = 0;
+    for (const id of this.sources) {
+      const s = this.snapshots[id],
+        raw = this.devices.get(id);
+      const error = s?.error || (raw.available === false && "offline");
+      const time = s?.time
+        ? new Date(s.time * 1000).toLocaleString(this.h.language)
+        : "";
+      if (s?.rows && !error) complete++;
+      const unit = node("div", "", "unit"),
+        body = node("div", this.name(id), "end");
+      const label = error
+        ? t(...(errors[error] || errors.failed))
+        : s?.rows
+          ? t(s.rows.length + " 条", s.rows.length + " records")
+          : t("未读取", "Not read");
+      body.append(
+        node(
+          "small",
+          [label, time].filter(Boolean).join(" · "),
+          error ? "warn" : "",
+        ),
+      );
+      const read = node("button", t("读取", "Read"));
+      read.disabled = !!this.job;
+      read.onclick = () => this.scan([id]);
+      unit.append(body, read);
+      sources.append(unit);
+      for (const r of s?.rows || []) {
+        const source = key(r.source),
+          target = key(r.target);
+        const group = this.groups.get(r.group);
+        const viaGroup =
+          focus &&
+          group?.members?.some((m) => key(m.device?.ieee ?? m.ieee) === focus);
+        const outgoing = source === focus,
+          incoming = target === focus || viaGroup;
+        if (focus && !outgoing && !incoming) continue;
+        const dest = this.devices.get(target);
+        const coordinator =
+          !!dest && (dest.active_coordinator || dest.nwk === 0);
+        const unknown = r.group != null ? !group : !dest;
+        const hash = JSON.stringify([
+          source,
+          r.source_ep,
+          r.cluster,
+          target,
+          r.target_ep,
+          r.group,
+        ]);
+        if (records.has(hash)) {
+          records.get(hash).count++;
+          continue;
+        }
+        records.set(hash, {
+          r,
+          source,
+          target,
+          group,
+          coordinator,
+          unknown,
+          outgoing,
+          incoming,
+          error,
+          time,
+          count: 1,
+        });
+      }
+    }
+    this.$("#sources summary").textContent =
+      t("各设备读取状态", "Source status") + " · " + this.sources.length;
+    this.$("#coverage").textContent =
+      t("已读取 ", "Read ") + complete + " / " + this.sources.length;
+    const status = this.$("#status");
+    if (!this.job) {
+      const own = this.snapshots[focus];
+      const hints = [];
+      if (own?.error) hints.push(t(...(errors[own.error] || errors.failed)));
+      else if (focus && own?.rows)
+        hints.push(
+          t("本机绑定表", "Local table") +
+            " · " +
+            own.rows.length +
+            " · " +
+            new Date(own.time * 1000).toLocaleString(this.h.language),
+        );
+      if (complete < this.sources.length)
+        hints.push(
+          t(
+            "部分来源未读全，反向绑定可能不完整。",
+            "Some sources remain unread. Incoming links may be incomplete.",
+          ),
+        );
+      if (this.groupError)
+        hints.push(t("无法核对群组成员。", "Group membership unavailable."));
+      if (this.stopped)
+        hints.unshift(
+          t("已停止，保留已读结果。", "Stopped. Completed reads are retained."),
+        );
+      status.textContent = hints.join(" ");
+    }
+    const mode = this.$("select").value,
+      query = clean(this.$("input").value.trim());
+    const results = this.$("#results");
+    results.replaceChildren();
+    let hidden = 0;
+    for (const {
+      r,
+      source,
+      target,
+      group,
+      coordinator,
+      unknown,
+      outgoing,
+      incoming,
+      error,
+      time,
+      count,
+    } of records.values()) {
+      if (coordinator && mode === "default") {
+        hidden += count;
+        continue;
+      }
+      const flags = [];
+      if (error) flags.push(t("上次结果", "Previous result"));
+      if (unknown) flags.push(t("目标未识别", "Unknown target"));
+      if (count > 1) flags.push(t("重复", "Duplicate") + " ×" + count);
+      if (
+        (mode === "out" && !outgoing) ||
+        (mode === "in" && !incoming) ||
+        (mode === "group" && r.group == null) ||
+        (mode === "review" && !flags.length) ||
+        (mode === "coordinator" && !coordinator)
+      )
+        continue;
+      const from = this.name(source);
+      const to =
+        r.group != null
+          ? [t("群组", "Group"), group?.name, hex(r.group)]
+              .filter(Boolean)
+              .join(" · ")
+          : this.name(target);
+      const cluster = [r.label, hex(r.cluster)].filter(Boolean).join(" · ");
+      const members = (group?.members || [])
+        .map(
+          (m) =>
+            this.name(key(m.device?.ieee ?? m.ieee)) + " · EP " + m.endpoint_id,
+        )
+        .join(", ");
+      if (
+        !clean(
+          [from, to, cluster, source, target, members, ...flags].join(" "),
+        ).includes(query)
+      )
+        continue;
+      const article = node("article", ""),
+        route = node("div", "", "route");
+      const end = (title, ep) => {
+        const el = node("div", title, "end");
+        if (ep != null) el.append(node("small", "EP " + ep));
+        return el;
+      };
+      route.append(
+        end(from, r.source_ep),
+        node("span", "→", "arrow"),
+        end(to, r.target_ep),
+      );
+      const meta = node("div", "", "metadata"),
+        chip = node("span", cluster, "chip");
+      chip.style.setProperty(
+        "--tone",
+        { 6: "var(--blue)", 8: "#168567", 768: "#9461bf" }[r.cluster] ||
+          "var(--sub)",
+      );
+      meta.append(chip, node("time", time));
+      article.append(meta, route);
+      if (members) article.append(node("small", members));
+      if (flags.length)
+        article.append(node("small", flags.join(" · "), "warn"));
+      results.append(article);
+    }
+    if (!results.childElementCount)
+      results.append(
+        node(
+          "small",
+          !complete && !records.size
+            ? t("尚无完整的读取结果。", "No complete readings yet.")
+            : t(
+                "已读记录中没有符合条件的绑定。",
+                "No matches in the records read.",
+              ),
+        ),
+      );
+    if (hidden)
+      results.append(
+        node(
+          "small",
+          t(
+            "已隐藏协调器记录，切换「协调器」可查看。",
+            "Choose Coordinator to see hidden coordinator records.",
+          ) +
+            " (" +
+            hidden +
+            ")",
+        ),
+      );
+  }
+}
+customElements.define("sonoff-toolkit-bindings", BindingView);
+
+export function updateBindings(list, block) {
+  const h = list._hass;
+  const enabled =
+    h.user?.is_admin &&
+    !list._preview &&
+    !list.suspended &&
+    h.connection?.connected !== false &&
+    [...list.cards.keys()].some((id) => ieee(h.devices[id]));
+  const changed = block.context?.some(
+    (v, i) => v !== [h.connection, h.user?.id, h.language, h.devices][i],
+  );
+  block.hidden = !enabled;
+  if (!enabled || changed) {
+    block.open = false;
+    block.querySelector("sonoff-toolkit-bindings")?.remove();
+  }
+  block.context = [h.connection, h.user?.id, h.language, h.devices];
+  block.querySelector("summary").textContent = localize(
+    h,
+    "Zigbee 绑定总览",
+    "Zigbee bindings",
+  );
+  block.ontoggle = () => {
+    block.querySelector("sonoff-toolkit-bindings")?.remove();
+    if (!block.open || block.hidden) return;
+    const view = document.createElement("sonoff-toolkit-bindings");
+    block.append(view);
+    view.start(
+      list._hass,
+      () => block.open && !block.hidden && list.isConnected,
+    );
+  };
+}

@@ -1,6 +1,36 @@
 {
   "config": {
-    "step": {"user": {"title": "Enable Toolkit for SONOFF", "description": "Oniums maintains this unofficial open-source integration independently and does not represent SONOFF. Enable device cards and automation blueprints. ZHA may reload once to apply a quirk to a paired SNZB-09P or SNZB-06P24. Your Zigbee devices may briefly be unavailable."}},
-    "abort": {"already_configured": "Toolkit for SONOFF is already configured."}
+    "step": {
+      "user": {
+        "title": "Enable Toolkit for SONOFF",
+        "description": "Oniums maintains this unofficial open-source integration independently and does not represent SONOFF. Enable device cards and automation blueprints. ZHA may reload once to apply new handlers to paired devices. Zigbee devices may briefly be unavailable."
+      }
+    },
+    "abort": {
+      "already_configured": "Toolkit for SONOFF is already configured."
+    }
+  },
+  "services": {
+    "set_inching": {
+      "name": "Configure inching",
+      "description": "Change what the relay does after a delay. This affects future switching. The command has no settings readback.",
+      "fields": {
+        "device_id": {
+          "name": "ZHA device"
+        },
+        "channel": {
+          "name": "Channel (2 only for MINI-ZB2GS)"
+        },
+        "enabled": {
+          "name": "Enable inching"
+        },
+        "mode": {
+          "name": "Final state after the delay"
+        },
+        "seconds": {
+          "name": "Delay in seconds"
+        }
+      }
+    }
   }
 }

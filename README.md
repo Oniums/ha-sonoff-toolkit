@@ -10,15 +10,15 @@ Manage SONOFF devices from one Home Assistant sidebar panel. Filter by room or b
 
 Toolkit recognizes **79 entries** in **16 categories** (77 SONOFF models and variants plus 2 additional matches). Pairing and controls depend on the integration, firmware and enabled entities.
 
-- **ZHA** has 11 dedicated cards. Toolkit adds device handlers (quirks) only for **SNZB-06P24** and **SNZB-09P**. Other models use existing Home Assistant entities and triggers.
+- **ZHA** has 11 dedicated cards, including SNZB-06P24 and SNZB-09P. Toolkit includes [device handlers and extensions for 32 models](docs/devices.md#zha-profiles). Availability depends on the device signature, firmware and ZHA version.
 - **Zigbee2MQTT (Z2M)** uses generic entity cards even for models with dedicated ZHA cards. Enable [Home Assistant discovery](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html) in Z2M. No pairing changes are needed.
 - **Matter** supports dedicated cards for **SNZT-03P** and **SNZT-04P** when Home Assistant reports a recognizable model or manufacturer and product name.
 
-**Z2M features do not transfer to ZHA.**
+**ZHA and Z2M have separate device support.** A ZHA quirk can expose a setting even when the default ZHA integration does not. These additions do not change MQTT or Matter devices.
 
 <!-- ha-marketplace:exclude-start -->
 
-For example, if ZHA exposes a relay switch but no power-on setting, the generic card can switch the relay. It cannot add that setting.
+For example, the ZHA handler for MINI-ZB2GS adds a power-on delay per channel. Administrators can also configure inching from the card. The device cannot report the saved inching settings.
 
 ## Installation
 
@@ -79,11 +79,11 @@ The table lists the connections that provide each dedicated card. All other reco
 | SNZB-01P | ZHA | Last press, time and gesture assignments | [Button](tests/scenes-card.cjs) |
 | SNZB-01M | ZHA | Last press by button and up to 16 gesture assignments | [Four buttons](tests/scenes-card.cjs) |
 | SNZB-03P | ZHA | Motion, light state and clear delay | [Motion and delay](tests/scenes-card.cjs) |
-| SNZB-03PR2 | ZHA | Motion, last change and scenes | [Motion](tests/scenes-card.cjs) |
-| SNZT-03P | ZHA / Matter | Motion, last change and scenes | [Lighting](tests/scenes-card.cjs) |
+| SNZB-03PR2 | ZHA | Motion, last change and scenes, illuminance offset (ZHA) | [Motion](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
+| SNZT-03P | ZHA / Matter | Motion, last change and scenes, illuminance offset (ZHA) | [Lighting](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
 | SNZB-04P | ZHA | Contact state, last change and left-open alert | [Contact](tests/scenes-card.cjs) |
-| SNZB-04PR2 | ZHA | Contact state, last change and siren alert | [Siren alert](tests/scenes-card.cjs) |
-| SNZT-04P | ZHA / Matter | Contact state, last change and left-open alert | [Alerts](tests/scenes-card.cjs) |
+| SNZB-04PR2 | ZHA | Contact state, last change and siren alert, tamper (ZHA) | [Siren alert](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
+| SNZT-04P | ZHA / Matter | Contact state, last change and left-open alert, tamper (ZHA) | [Alerts](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
 | SNZB-06P | ZHA | Presence, light state and clear delay | [Presence and delay](tests/scenes-card.cjs) |
 | SNZB-06P24 | ZHA | Seven zones, delay, sensitivity, illuminance offset and spatial learning | [Card](tests/snzb06p24-card.cjs) • [Quirk](tests/test_sonoff_snzb06p24.py) |
 | SNZB-09P | ZHA | Start and stop, tone, volume, duration, sound and light | [Card](tests/snzb09p-card.cjs) • [Quirk](tests/test_sonoff_snzb09p.py) |
@@ -106,11 +106,13 @@ Administrators can choose from **5 blueprints** for button actions, sensor light
 
 Open **⋮** as an administrator. On ZHA, check activity, RSSI, LQI, network topology and signal history. To read a model directly on the SNZB-06P24, choose **Clusters → Endpoint 1 → Basic (0x0000, in) → model (0x0005) → Read attribute**. Read back any value you write to confirm the device applied it.
 
+To inspect existing ZHA bindings, open **Binding → Read device** on a card. This reads the source device's table. To find what controls a light, open **Zigbee bindings → Read network** in the Toolkit sidebar, then filter the light's card by **Incoming**. Wake battery devices first. Unread sources can leave gaps. Opening the viewer only shows cached results.
+
 **Backup** lets you compare and transfer supported settings between devices of the same model and connection type. Check automation targets separately. **Firmware** displays version and update information only. For Zigbee2MQTT, use Z2M for bindings, cluster management and removal. Matter devices have no Zigbee tools.
 
 ## Troubleshooting and recovery
 
-- **Missing card or control** — If only **Manual** appears, check that Toolkit is enabled and hard-refresh the browser. Check the model, connection and enabled entities under **Settings → Devices & services**. An existing ZHA quirk for the same manufacturer and model takes precedence, regardless of version number.
+- **Missing card or control** — If only **Manual** appears, check that Toolkit is enabled and hard-refresh the browser. Check the model, connection and enabled entities under **Settings → Devices & services**. Toolkit extends selected upstream handlers only on tested versions. It leaves other existing handlers in place. See [compatibility](docs/devices.md#zha-profiles).
 - **Multiple devices** — Use the name, area and address suffix to tell devices apart. Offline devices stay listed. A confirmed departure or removal hides the card. Select the device again on manual cards if its Home Assistant ID changes.
 - **Migrating from ZHA Quirks Lab** — Back up first. Remove the old entry and its Marketplace files, keep ZHA and paired devices, then restart and install Toolkit. Recreate old cards and check blueprint references. See the [migration guide in Chinese](docs/guide.md).
 - **Rollback or uninstall** — Restore the pre-update backup to roll back. To uninstall, disable affected automations, remove the Toolkit entry and its Marketplace files, restart and check entity references. Removing a card leaves automations and imported blueprints in place.

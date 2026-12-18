@@ -16,7 +16,7 @@ from custom_components.sonoff_toolkit.quirks import register_entries
 
 @pytest.fixture
 def zigpy_device_from_v2_quirk():
-    def create(manufacturer, model, cluster_ids, firmware_version=None):
+    def create(manufacturer, model, cluster_ids, firmware_version=None, *, build=None):
         app = MagicMock(spec=ControllerApplication)
         app.devices = {}
         app._dblistener = None
@@ -31,6 +31,8 @@ def zigpy_device_from_v2_quirk():
                     endpoint.add_input_cluster(cluster_id)
                 else:
                     endpoint.add_output_cluster(cluster_id)
+        if build is not None:
+            raw.endpoints[1].basic.update_attribute(Basic.AttributeDefs.sw_build_id.id, build)
         if firmware_version is not None:
             ota = raw.endpoints[1].add_output_cluster(Ota.cluster_id)
             ota.update_attribute(Ota.AttributeDefs.current_file_version.id, firmware_version)

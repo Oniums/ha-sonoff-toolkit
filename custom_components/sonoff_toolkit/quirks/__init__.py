@@ -2,24 +2,34 @@
 
 from zha.quirks import DEVICE_REGISTRY, QUIRK_REGISTRY_ENTRY_ATTR, DeviceMatch
 
+from .augment import extensions
+from .sensors import SENSOR_ENTRIES
 from .snzb06p24 import SONOFF_SNZB06P24
 from .snzb09p import SONOFF_SNZB09P, SONOFF_SNZB09P_CHIME
+from .switches import SWITCH_ENTRIES, UPSTREAM, extensions_for
 
-ENTRIES = (SONOFF_SNZB09P, SONOFF_SNZB09P_CHIME, SONOFF_SNZB06P24)
+ENTRIES = (
+    SONOFF_SNZB09P,
+    SONOFF_SNZB09P_CHIME,
+    SONOFF_SNZB06P24,
+    *SENSOR_ENTRIES,
+    *SWITCH_ENTRIES,
+)
 
 
 def register_entries(registry=DEVICE_REGISTRY):
-    """Yield to an existing handler for the same manufacturer and model."""
+    """Keep existing handlers unless a reviewed, reversible extension applies."""
+    before = tuple(registry)
     existing = {
         model
-        for entry in registry
+        for entry in before
         if isinstance(entry.device_match, DeviceMatch)
         for model in entry.device_match.applies_to
     }
     # Take one snapshot so both firmware variants of the siren stay together.
     owned = tuple(
         entry for entry in ENTRIES if existing.isdisjoint(entry.device_match.applies_to)
-    )
+    ) + extensions(before, UPSTREAM, extensions_for)
     try:
         for entry in owned:
             registry.register(entry)

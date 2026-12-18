@@ -1,0 +1,37 @@
+set_inching:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          filter:
+            - integration: zha
+              manufacturer: SONOFF
+    channel:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 2
+          mode: box
+          step: 1
+    enabled:
+      required: true
+      selector:
+        boolean:
+    mode:
+      required: true
+      selector:
+        select:
+          options:
+            - "off"
+            - "on"
+    seconds:
+      required: true
+      selector:
+        number:
+          min: 0.5
+          max: 3599.5
+          mode: box
+          step: 0.5
+          unit_of_measurement: s

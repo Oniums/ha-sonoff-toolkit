@@ -4,6 +4,12 @@ import { DeviceCard, register } from "./shared.js";
 import { showDeviceImage } from "./device-image.js";
 import { summarize } from "./inventory.js";
 import { localize } from "./locale.js";
+import {
+  inchingMarkup,
+  inchingStyle,
+  resetInching,
+  showInching,
+} from "./inching.js";
 
 const category = (ref, e) =>
   ["config", "diagnostic"].includes(ref.entity_category)
@@ -41,9 +47,12 @@ details{border-top:1px solid var(--line);padding-top:7px}
 // controls must follow the entity's supported features, units and permissions.
 class EntityCard extends DeviceCard {
   static layout = {
-    css,
+    css: css + inchingStyle,
     art: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="6" width="30" height="36" rx="9"/><circle cx="24" cy="28" r="3"/><path d="M15 18q9-10 18 0m-14 4q5-6 10 0"/></svg>',
-    body: '<div class="rows" id="main"></div><details id="config"><summary></summary><div class="rows"></div></details><details id="diagnostic"><summary></summary><div class="rows"></div></details><div class="note" role="status" hidden></div><div class="problem" role="alert" hidden></div>',
+    body:
+      '<div class="rows" id="main"></div><details id="config"><summary></summary><div class="rows"></div></details>' +
+      inchingMarkup +
+      '<details id="diagnostic"><summary></summary><div class="rows"></div></details><div class="note" role="status" hidden></div><div class="problem" role="alert" hidden></div>',
   };
   rows = new Map();
   pending = new Map();
@@ -61,6 +70,7 @@ class EntityCard extends DeviceCard {
     this.render();
   }
   clearSelection() {
+    resetInching(this);
     for (const row of this.rows.values()) row.remove();
     this.rows.clear();
     this.pending.clear();
@@ -168,6 +178,7 @@ class EntityCard extends DeviceCard {
       : offline
         ? t("离线", "Offline")
         : t("未知", "Unknown");
+    showInching(this, d);
     const visible = new Set();
     for (const ref of this.entries) {
       const key = ref.entity_id,

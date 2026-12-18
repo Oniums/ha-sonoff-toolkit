@@ -1,4 +1,5 @@
 import { catalog, generic, quickControl } from "./catalog.js";
+import "./bindings.js";
 import { localize } from "./locale.js";
 import { diagnosis } from "./diagnostics.js";
 import { showScenes, isButton } from "./scenes.js";
@@ -202,7 +203,9 @@ class Links extends HTMLElement {
   }
   async binding() {
     const run = this.run;
-    this.box.innerHTML = `<small>${this.t("Zigbee 直绑由设备执行。仅列出 ZHA 返回的兼容目标，排除协调器。", "Direct Zigbee control. Only compatible targets are shown. The coordinator is excluded.")}</small>
+    this.box.innerHTML = `<sonoff-toolkit-bindings></sonoff-toolkit-bindings>
+ <b>${this.t("配置直绑","Manage direct binding")}</b>
+ <small>${this.t("Zigbee 直绑由设备执行。仅列出 ZHA 返回的兼容目标，排除协调器。", "Direct Zigbee control. Only compatible targets are shown. The coordinator is excluded.")}</small>
  <fieldset><label>${this.t("控制设备", "Source")}<select id="source"></select></label>
  <label>${this.t("被控设备", "Target")}<select id="target"></select></label>
  <div class="actions"><button class="primary" id="bind">${this.t("绑定", "Bind")}</button><button id="unbind" class="danger">${this.t("解绑", "Unbind")}</button></div></fieldset>
@@ -235,6 +238,8 @@ class Links extends HTMLElement {
     try {
       const rows = await this.h.callWS({ type: "zha/devices" });
       if (!this.valid(run)) return;
+      const view = this.$("sonoff-toolkit-bindings");
+      view.start(this.h, () => this.valid(run), ieee(this.device), rows);
       const devices = rows.filter(usable);
       choices(source, pairs(devices), this.t("选择控制设备", "Choose source"));
       source.value =
@@ -323,6 +328,7 @@ class Links extends HTMLElement {
               });
               if (this.run !== run) return;
               this.$("#back").onclick();
+              view.scan([a.toLowerCase()]);
               info.textContent = this.t(
                 `已发送${title}请求，请用设备验证结果。`,
                 `${title} request sent. Verify on the devices.`,

@@ -1,4 +1,5 @@
 import { localize } from "./locale.js";
+import { updateBindings } from "./bindings.js";
 import { updateCenter } from "./firmware.js";
 // Sidebar inventory. Reuse the existing cards so filtering never discards drafts.
 import { catalog, families } from "./catalog.js";
@@ -88,7 +89,10 @@ export function inventory(list) {
   list.grid.before(box);
   const ota = document.createElement("details");
   ota.id = "firmware-center";
-  box.append(ota);
+  const bindings = document.createElement("details");
+  bindings.id = "binding-center";
+  bindings.append(document.createElement("summary"));
+  box.append(ota, bindings);
   const get = (q) => box.querySelector(q),
     room = get("#room"),
     category = get("#category"),
@@ -141,6 +145,7 @@ export function inventory(list) {
     }
     box.hidden = !list.cards.size;
     updateCenter(list, ota);
+    updateBindings(list, bindings);
     if (box.hidden) return;
     if (locale !== (h.language || navigator.language)) {
       locale = h.language || navigator.language;

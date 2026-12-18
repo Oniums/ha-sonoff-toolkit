@@ -10,11 +10,11 @@
 
 目录共 **79 个条目**，覆盖 **16 类设备**，收录 **77 个 SONOFF 型号及变体**和 **2 个额外兼容项**。收录表示 Toolkit 能识别该设备。能否配对、有哪些控件，取决于接入方式、固件和已启用的实体。
 
-- **ZHA** 有 11 款专用卡片。Toolkit 只为 **SNZB-06P24** 和 **SNZB-09P** 提供额外的设备适配脚本（Quirk）。其他型号使用 Home Assistant 已有的实体和触发器。
+- **ZHA** 有 11 款专用卡片，包括 SNZB-06P24 和 SNZB-09P。Toolkit 为 [32 个型号提供适配规则或增量扩展](docs/devices.md#zha-profiles)。能用哪些功能取决于设备签名、固件和 ZHA 版本。
 - **Zigbee2MQTT（Z2M）** 接入的所有型号都用通用实体卡，包括在 ZHA 下有专用卡的型号。在 Z2M 开启 [Home Assistant 自动发现](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html)即可，无需重新配对。
 - **Matter** 接入的 **SNZT-03P** 和 **SNZT-04P** 也有专用卡。Home Assistant 需要提供能识别的型号，或同时提供厂商和产品名称。
 
-**Z2M 的功能不会自动带到 ZHA。** 例如，某款继电器在 ZHA 里只有开关实体，缺少上电状态设置。通用卡可以控制开关，但无法补出上电状态设置。
+**ZHA 和 Z2M 分别适配设备。** 例如，MINI-ZB2GS 通过 ZHA 接入时，Toolkit 可以为两路分别增加上电延时。管理员还可以在卡片上[配置点动](docs/guide.md#点动设置)。这些改动不会影响 MQTT 或 Matter 设备。
 
 ## 首次安装
 
@@ -71,11 +71,11 @@
 | SNZB-01P | ZHA | 最近动作、时间、手势配置 | [按键](tests/scenes-card.cjs) |
 | SNZB-01M | ZHA | 四键分别显示最近动作，最多 16 项手势配置 | [四键](tests/scenes-card.cjs) |
 | SNZB-03P | ZHA | 移动、光照状态、无人延时 | [移动与延时](tests/scenes-card.cjs) |
-| SNZB-03PR2 | ZHA | 移动、变化时间、联动 | [移动](tests/scenes-card.cjs) |
-| SNZT-03P | ZHA / Matter | 移动、变化时间、联动 | [照明](tests/scenes-card.cjs) |
+| SNZB-03PR2 | ZHA | 移动、变化时间、联动、照度补偿（ZHA） | [移动](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
+| SNZT-03P | ZHA / Matter | 移动、变化时间、联动、照度补偿（ZHA） | [照明](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
 | SNZB-04P | ZHA | 门窗开合、变化时间、未关提醒 | [门窗](tests/scenes-card.cjs) |
-| SNZB-04PR2 | ZHA | 门窗开合、变化时间、声光提醒 | [声光提醒](tests/scenes-card.cjs) |
-| SNZT-04P | ZHA / Matter | 门窗开合、变化时间、未关提醒 | [提醒](tests/scenes-card.cjs) |
+| SNZB-04PR2 | ZHA | 门窗开合、变化时间、声光提醒、防拆（ZHA） | [声光提醒](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
+| SNZT-04P | ZHA / Matter | 门窗开合、变化时间、未关提醒、防拆（ZHA） | [提醒](tests/scenes-card.cjs) · [Quirk](tests/test_profiles.py) |
 | SNZB-06P | ZHA | 人体存在、光照状态、无人延时 | [存在与延时](tests/scenes-card.cjs) |
 | SNZB-06P24 | ZHA | 七段检测、延时、灵敏度、照度偏移、空间学习 | [卡片](tests/snzb06p24-card.cjs) · [Quirk](tests/test_sonoff_snzb06p24.py) |
 | SNZB-09P | ZHA | 启停报警、音色、音量、时长、声光开关 | [卡片](tests/snzb09p-card.cjs) · [Quirk](tests/test_sonoff_snzb09p.py) |
@@ -98,11 +98,13 @@
 
 管理员点卡片右上角的 **⋮**。ZHA 设备可以查看活动、RSSI、LQI、网络拓扑和信号趋势。要直接读取 SNZB-06P24 的型号，选择 **集群 → 端点 1 → Basic（0x0000，in）→ model（0x0005）→ 读取属性**。写入属性后请回读，确认设备已应用。
 
+查看已有的 ZHA 绑定时，在卡片点 **设备绑定 → 读取本机**，就能看到这台设备发往哪些设备或群组。想知道谁在控制一盏灯，可先在 Toolkit 侧栏点 **Zigbee 绑定总览 → 读取全网**，再回到灯的卡片筛选 **指向本机**。电池设备请先唤醒，有设备没读到时反向列表可能不全。打开页面只显示缓存。
+
 **备份**可以比较和迁移同型号、同接入方式设备的受支持设置。自动化目标需要单独核对。**固件**只显示版本和更新信息。Zigbee2MQTT 设备的绑定、集群管理和退网请在 Z2M 操作。Matter 设备没有 Zigbee 工具。
 
 ## 排查与恢复
 
-- **找不到卡片或控件**　如果只看到「手动」，确认已启用 Toolkit，再强制刷新浏览器。到 **设置 → 设备与服务** 检查型号、接入方式和已启用的实体。ZHA 已有同厂商、同型号的专用 Quirk 时，优先使用已有规则，不比较版本号。
+- **找不到卡片或控件**　如果只看到「手动」，确认已启用 Toolkit，再强制刷新浏览器。到 **设置 → 设备与服务** 检查型号、接入方式和已启用的实体。Toolkit 只在验证过的版本上扩展指定的上游规则，其他已有适配保持原样。详见[兼容条件](docs/devices.md#zha-profiles)。
 - **多台同型号设备**　按名称、区域和地址尾号区分。离线时保留卡片，确认退网或删除后隐藏。如果重新加入后 Home Assistant 分配了新设备 ID，手动添加的单卡需要重新选择设备。
 - **从 ZHA Quirks Lab 切换**　先备份，移除旧集成及其 Marketplace 安装文件，保留 ZHA 和已配对设备，重启后安装 Toolkit。重建旧卡片，核对蓝图引用，详见[切换指南](docs/guide.md)。
 - **回退或卸载**　回退时恢复更新前的备份。卸载前先停用相关自动化，移除 Toolkit 集成和 Marketplace 安装文件，重启并检查实体引用。仅删除卡片会保留自动化和已导入的蓝图。

@@ -35,6 +35,34 @@ There are 79 registry matches across 16 categories. Regional variants count sepa
 
 <!-- device-catalog:end -->
 
+## ZHA profiles
+
+**79 个目录条目中，18 个型号有独立规则，14 个型号可扩展 ZHA 原有规则。** 其余 47 个条目沿用 HA 已有实体。下表按型号列出增量功能，不能据此推断已经与 Z2M 完全一致。SNZT 型号仅指 Zigbee 模式。新增功能已做离线测试，尚未逐款实测。
+
+**18 standalone profiles and 14 upstream extensions** cover a subset of the 79 catalog entries. The other 47 use existing HA entities. SNZT profiles apply only in Zigbee mode. These additions have automated coverage and still need hardware verification.
+
+| 型号 / Models | ZHA 新增功能 / Added features | 方式 / Handler |
+| --- | --- | --- |
+| SNZB-09P · SNZB-06P24 | 声光报警、空间学习 / Siren and spatial learning respectively | 独立 / Standalone |
+| SNZB-04PR2 · SNZT-04P | 防拆，与门磁开合分开 / Separate tamper state | 独立 / Standalone |
+| SNZB-03PR2 · SNZT-03P | 照度补偿 ±1000 lx / Illuminance offset | 独立 / Standalone |
+| SNZB-02P · SNZB-02B · SNZT-02B · SNZB-02M | 温湿度校准，02M 另有气压校准 / Temperature and humidity offsets, plus pressure offset on 02M | 独立 / Standalone |
+| MG1_5RZ | 有人、无人延时及灵敏度 / Detection delay, clear delay and sensitivity | 独立 / Standalone |
+| ZBMicro | 射频增强、点动 / Turbo mode and inching | 独立 / Standalone |
+| MINI-ZB1GS · MINI-ZB1GSP | 指示灯、增强、外接模式、解耦、上电延时、按键事件、过热、点动 / LED, turbo, external input, detach, delay, actions, overheating and inching | 独立 / Standalone |
+| MINI-ZB1GP · MINI-ZB1GSP | 实时电参量、双向电量和异常状态，GSP 另有频率、运行时长 / Electrical readings, import, export and faults. GSP also reports frequency and runtime | 独立 / Standalone |
+| MINI-ZBDIM | 亮度上下限、速率、过渡时间、校准反馈、电参量、上电延时和点动 / Brightness limits, speed, transition, calibration feedback, measurements, delay and inching | 独立 / Standalone |
+| BASIC-ZB1GSP · S61SZBTPB | 日月用电、电参量、指示灯、点动、控制保护及独立限值。BASIC 从 1.3.0 起增加反向电量 / Period energy, measurements, LED, inching and opt-in limits. BASIC adds export from 1.3.0 | 独立 / Standalone |
+| ZBMINIL2 · MINI-ZBRBS | 前者从 1.0.19 起支持外接模式，后者从 1.2.0 起支持单开关 / External input from 1.0.19 and single-switch mode from 1.2.0 respectively | 扩展 / Extension |
+| ZBM5-1C、2C、3C 的 120 和 80/86 版 / All six ZBM5 variants | 网络指示灯，保留原分路和按键 / Network LED alongside existing channels and buttons | 扩展 / Extension |
+| ZBMINIR2 · MINI-ZBD | 上电延时、点动。仅 R2 从 1.1.0 起增加多种外接动作 / Power-on delay and inching. Extended input actions on R2 from 1.1.0 only | 扩展 / Extension |
+| MINI-ZB2GS · MINI-ZB2GS-L | 分路上电延时，分别从 1.1.2 和 1.0.5 起增加外接动作。仅非 L 版有点动 / Per-channel delay, extended actions from 1.1.2 and 1.0.5 respectively. Inching on the non-L version only | 扩展 / Extension |
+| S60ZBTPF · S60ZBTPG | 今日、昨日、本月电量，控制保护、点动 / Daily and monthly energy, control protection and inching | 扩展 / Extension |
+
+MINI-ZB1GSP 跨两行，只计一个型号。扩展仅在 `zha 2.5.2` 和 `zha-quirks 2.5.1` 同时匹配时生效。存在其他同型号规则或无法确认依赖版本时，保留原有适配。若 Basic 软件版本不可用，需最低版本的功能暂不显示。[配置与排查](guide.md#点动设置) · [测试依据](development.md#zha-profile-validation)
+
+MINI-ZB1GSP appears twice and counts once. Extensions require both `zha 2.5.2` and `zha-quirks 2.5.1`. Other exact matches take precedence. Firmware-gated features require a known Basic software build. To configure inching, expand **Inching** on a supported ZHA card as an administrator, select the channel, final state and delay, check **Enable inching**, then confirm. Leave it unchecked to disable. This command has no readback.
+
 - 77 个型号取自 Zigbee2MQTT 的 SONOFF 定义，含 69 个主型号和 8 个品牌变体。另收录 eWeLink 的 `SNZB-05` 和 ZHA 的自定义固件标识 `Sonoff / TH03-z`。后两项单独计数，不代表 SONOFF 新增了两款商品。
 - `TH03-z` 只匹配 ZHA，保留通用矢量图。其余 78 项都有[本地产品图](../custom_components/sonoff_toolkit/www/devices/NOTICE.md)。路由器只匹配路由固件对应的设备记录。通用 `ti.router` 不足以确认是 ZBDongle-P。
 - 简称要结合厂商识别，例如 eWeLink 的 `DS01` 对应 SNZB-04。同名的 zbeacon 设备不会出现。HA 只提供通用描述且没有型号时，卡片不会猜测设备。
@@ -44,7 +72,7 @@ There are 79 registry matches across 16 categories. Regional variants count sepa
 
 | 接入方式 / Source | 可用功能 / What to expect |
 | --- | --- |
-| ZHA | 11 款有专用卡，只有 SNZB-06P24、SNZB-09P 随附 Quirk。其他型号使用 HA 已有实体。管理员可打开 ZHA 设备管理。 / 11 dedicated cards, with bundled quirks only for SNZB-06P24 and SNZB-09P. Other models use existing HA entities. Administrators can open ZHA device management. |
+| ZHA | 11 款专用卡，32 个型号有适配规则或扩展。管理员可打开设备管理。 / 11 dedicated cards and 32 models with conditional handlers or extensions. Administrators can open device management. |
 | Zigbee2MQTT | 使用 HA MQTT 自动发现，按设备显示各通道。绑定、集群读写和退网请在 Z2M 操作。 / HA MQTT discovery is required. Use Z2M for binding, clusters and removal. |
 | Matter | 仍限 SNZT-03P、SNZT-04P。 / Only SNZT-03P and SNZT-04P. |
 
