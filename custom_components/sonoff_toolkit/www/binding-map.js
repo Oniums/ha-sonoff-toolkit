@@ -296,6 +296,8 @@ svg.lines{width:100%;height:100%;position:absolute;overflow:visible;inset:0}
 .wire.member .stroke{stroke-dasharray:5 5;stroke-width:1.8}
 .dim{opacity:.22}.dim:hover,.dim:focus-visible{opacity:.85}
 .vertex{position:absolute;display:flex;align-items:center;gap:10px;padding:9px 11px;text-align:left;background:var(--paper);border:1.25px solid var(--border);border-radius:14px;box-shadow:0 2px 5px #16364f0d;color:var(--ink)}
+.vertex.coordinator{border-color:color-mix(in srgb,var(--accent) 48%,var(--border))}
+.coordinator .avatar{color:var(--paper);background:var(--accent)}
 .vertex:hover,.anchor{border-color:var(--accent)}
 .vertex[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent);background:var(--soft)}
 .avatar{width:35px;height:35px;flex:none;display:grid;place-items:center;border-radius:10px;color:var(--accent);background:var(--soft)}

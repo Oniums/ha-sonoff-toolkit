@@ -51,7 +51,7 @@ This works with physical ZHA devices and Zigbee2MQTT devices discovered by HA. I
 
 ## ZHA binding map
 
-As an administrator, open **Toolkit for SONOFF → Zigbee bindings → Map** to see which switches control which lights. The map shows the last results until you request a new read. Viewing it leaves bindings unchanged.
+As an administrator, open **Toolkit for SONOFF → Zigbee bindings → Map** to see which switches control which lights. Both **Map** and **List** show all previously read bindings by default, including those that point to the coordinator. Viewing it leaves bindings unchanged.
 
 ![Example ZHA bindings. The hall switch controls the hall light directly. The dimmer controls the floor and desk lamps through the Living room group.](docs/zha-binding-map.png)
 

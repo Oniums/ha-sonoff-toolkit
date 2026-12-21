@@ -517,11 +517,17 @@ test("binding viewer uses complete records, distinguishes directions, groups and
   const routes = v.locator("#results article");
   await routes.first().waitFor();
   assert.deepEqual(await p.evaluate(() => radio()), []);
-  assert.equal(await routes.count(), 4);
+  assert.equal(await v.locator("select").inputValue(), "all");
+  assert.equal(await v.locator('option[value="default"]').count(), 0);
+  assert.equal(await routes.count(), 5);
+  assert.equal(await routes.filter({ hasText: "协调器" }).count(), 1);
   assert.match(await v.locator("#results").textContent(), /重复 ×2/);
   assert.match(await v.locator("#results").textContent(), /目标未识别/);
   assert.match(await v.locator("#results").textContent(), /EP 2/);
-  assert.match(await v.locator("#results").textContent(), /已隐藏协调器/);
+  assert.doesNotMatch(await v.locator("#results").textContent(), /已隐藏/);
+  await v.locator("select").selectOption("out");
+  assert.equal(await routes.count(), 3);
+  assert.equal(await routes.filter({ hasText: "协调器" }).count(), 1);
   await v.locator("select").selectOption("in");
   assert.equal(await routes.count(), 2);
   await v.locator("input").fill("0x002a");
@@ -714,11 +720,13 @@ test("binding map separates cluster arrows from group membership and shares list
     await v.locator("#map-mode").getAttribute("aria-pressed"),
     "true",
   );
-  assert.equal(await g.locator(".vertex").count(), 6);
+  assert.equal(await v.locator("select").inputValue(), "all");
+  assert.equal(await g.locator(".vertex").count(), 7);
   assert.equal(await g.locator(".wire.member").count(), 2);
   assert.equal(await g.locator(".wire.member [marker-end]").count(), 0);
-  assert.equal(await g.locator(".wire [marker-end]").count(), 4);
-  assert.equal(await g.locator(".coordinator").count(), 0);
+  assert.equal(await g.locator(".wire [marker-end]").count(), 5);
+  assert.equal(await g.locator(".coordinator").count(), 1);
+  assert.equal(await v.locator("#graph-note").count(), 0);
   assert.equal(
     await g.locator(".vertex.group b").textContent(),
     "Kitchen <b>1</b>",
@@ -731,7 +739,9 @@ test("binding map separates cluster arrows from group membership and shares list
     await g.locator(".detail").textContent(),
     /上次结果.*目标未识别/,
   );
-  const edge = g.locator('.wire[aria-label*="remote"][aria-label*="On/Off"]');
+  const edge = g.locator(
+    '.wire[aria-label*="remote"][aria-label*="lamp"][aria-label*="On/Off"]',
+  );
   await edge.press("Enter");
   assert.match(
     await g.locator(".detail").textContent(),
@@ -742,8 +752,13 @@ test("binding map separates cluster arrows from group membership and shares list
   await g.locator(".vertex.group").click();
   assert.equal(await g.locator(".wire:not(.dim)").count(), 3);
   assert.match(await g.locator(".detail").textContent(), /EP 7.*EP 8.*EP 9/);
-  await v.locator("#graph-note button").click();
-  assert.equal(await g.locator(".coordinator").count(), 1);
+  await v.locator("select").selectOption("coordinator");
+  assert.equal(await g.locator(".wire").count(), 1);
+  await v.locator("#list-mode").click();
+  assert.match(await v.locator("#results article").innerText(), /协调器/);
+  await v.locator("#map-mode").click();
+  await v.locator("select").selectOption("all");
+  assert.equal(await g.locator(".wire [marker-end]").count(), 5);
   await v.locator("input").fill("0x002a");
   assert.equal(await g.locator(".vertex").count(), 4);
   await v.locator("#list-mode").click();
@@ -839,19 +854,20 @@ test("reciprocal and self bindings preserve endpoints and distinct paths after a
     .click();
   await v.locator("input").fill("On/Off");
   const g = v.locator("#graph");
-  assert.equal(await g.locator(".vertex").count(), 4);
+  assert.equal(await g.locator(".vertex").count(), 5);
+  assert.equal(await g.locator(".vertex.coordinator").count(), 1);
   const paths = await g
     .locator(".stroke")
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("d")));
-  assert.equal(paths.length, 4);
-  assert.equal(new Set(paths).size, 4);
+  assert.equal(paths.length, 5);
+  assert.equal(new Set(paths).size, paths.length);
   assert.ok(paths.every((path) => !/(undefined|NaN|Infinity)/.test(path)));
   await g.locator(".wire").last().press("Space");
   assert.match(await g.locator(".detail").textContent(), /EP 2.*EP 3/);
   assert.deepEqual(await p.evaluate(() => writes), []);
 });
 
-test("coordinator-only map can be revealed, fit and searched without fabricating a direct link", async (t) => {
+test("coordinator-only map shows every source immediately and supports fit and search", async (t) => {
   const p = await demo(t);
   await p.evaluate(() => {
     const zha = h.callWS;
@@ -891,9 +907,17 @@ test("coordinator-only map can be revealed, fit and searched without fabricating
   await block.locator(":scope > summary").click();
   const v = block.locator("sonoff-toolkit-bindings"),
     graph = v.locator("#graph");
-  await v.getByRole("button", { name: "Show all bindings" }).click();
+  await graph.locator(".vertex.coordinator").waitFor();
+  assert.equal(await v.locator("select").inputValue(), "all");
+  assert.equal(
+    await v.getByRole("button", { name: "Show all bindings" }).count(),
+    0,
+  );
   assert.equal(await graph.locator(".coordinator").count(), 1);
   assert.equal(await graph.locator(".wire").count(), 32);
+  await v.locator("#list-mode").click();
+  assert.equal(await v.locator("#results article").count(), 32);
+  await v.locator("#map-mode").click();
   await graph.locator("#fit").click();
   assert.ok(
     await graph

@@ -39,8 +39,6 @@ button,select,input{font:inherit;color:inherit;box-sizing:border-box;border:1px 
 select,input{flex:1 1 130px}button,summary{cursor:pointer}button{color:var(--blue);font-weight:550}
 button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue)}
 summary{color:var(--blue);padding:5px 0}progress{width:100%;height:6px;accent-color:var(--blue)}
-#graph-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-#graph-note button{padding:2px 6px;font-size:12px;min-height:30px}
 .switch{display:flex;flex:0 0 auto;border-radius:10px;padding:3px;background:color-mix(in srgb,var(--ink) 6%,var(--paper));gap:2px}
 .switch button{border:0;background:none;min-height:32px;font-size:13px;padding:5px 13px;color:var(--sub);border-radius:7px}
 .switch button[aria-pressed=true]{color:var(--blue);background:var(--paper);box-shadow:0 1px 4px #172f491c}
@@ -64,14 +62,10 @@ class BindingView extends HTMLElement {
       <div class="bar"><button id="read"></button><button id="scan"></button><button id="stop" hidden></button></div>
       <progress hidden></progress><small id="status" role="status"></small>
       <div class="bar"><div class="switch"><button id="map-mode" aria-controls="graph"></button><button id="list-mode" aria-controls="results"></button></div><input type="search"><select></select></div>
-      <sonoff-toolkit-binding-map id="graph" hidden></sonoff-toolkit-binding-map><div id="graph-note" hidden><small></small><button></button></div>
+      <sonoff-toolkit-binding-map id="graph" hidden></sonoff-toolkit-binding-map>
       <div id="results"></div><details id="sources"><summary></summary><div></div></details>
     </div>`;
     this.$ = (s) => this.shadowRoot.querySelector(s);
-    this.$("#graph-note button").onclick = () => {
-      this.$("select").value = "all";
-      this.render();
-    };
     this.$("#map-mode").onclick = () => this.setMode(true);
     this.$("#list-mode").onclick = () => this.setMode(false);
     this.$("input").oninput = this.$("select").onchange = () => this.render();
@@ -138,7 +132,7 @@ class BindingView extends HTMLElement {
     this.$("input").setAttribute("aria-label", this.$("input").placeholder);
     this.$("select").setAttribute("aria-label", t("绑定类型", "Binding type"));
     const options = [
-      ["default", "设备和群组", "Devices and groups"],
+      ["all", "全部绑定", "All bindings"],
       ...(focusId
         ? [
             ["out", "本机发出", "Outgoing"],
@@ -148,7 +142,6 @@ class BindingView extends HTMLElement {
       ["group", "群组", "Groups"],
       ["review", "需检查", "Review"],
       ["coordinator", "协调器", "Coordinator"],
-      ["all", "全部绑定", "All bindings"],
     ];
     this.$("select").replaceChildren(
       ...options.map(([value, zh, en]) => new Option(t(zh, en), value)),
@@ -390,7 +383,6 @@ class BindingView extends HTMLElement {
     const results = this.$("#results");
     const visible = [];
     results.replaceChildren();
-    let hidden = 0;
     for (const {
       r,
       source,
@@ -404,10 +396,6 @@ class BindingView extends HTMLElement {
       time,
       count,
     } of records.values()) {
-      if (coordinator && mode === "default") {
-        hidden += count;
-        continue;
-      }
       const flags = [];
       if (error) flags.push(t("上次结果", "Previous result"));
       if (unknown) flags.push(t("目标未识别", "Unknown target"));
@@ -488,33 +476,9 @@ class BindingView extends HTMLElement {
               ),
         ),
       );
-    if (hidden && !this.graphMode)
-      results.append(
-        node(
-          "small",
-          t(
-            "已隐藏协调器记录，切换「协调器」可查看。",
-            "Choose Coordinator to see hidden coordinator records.",
-          ) +
-            " (" +
-            hidden +
-            ")",
-        ),
-      );
     const graph = this.$("#graph");
     graph.hidden = !this.graphMode || !visible.length;
     results.hidden = !graph.hidden;
-    const note = this.$("#graph-note");
-    note.hidden = !this.graphMode || !hidden;
-    this.$("#graph-note small").textContent =
-      t("已隐藏协调器绑定", "Coordinator bindings hidden") +
-      " (" +
-      hidden +
-      ")";
-    this.$("#graph-note button").textContent = t(
-      "显示全部绑定",
-      "Show all bindings",
-    );
     if (this.graphMode) graph.update(this, visible);
   }
 }
