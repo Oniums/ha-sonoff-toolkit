@@ -69,6 +69,7 @@ header button:hover{background:var(--shade)}
 .restore-choices input{width:18px;height:18px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
 .trend{background:var(--shade);padding:12px;border-radius:12px}.trend svg{display:block;width:100%;max-height:82px;margin:6px 0}nav{flex-wrap:wrap;padding:0 18px;border-bottom:1px solid var(--line);gap:0;flex:none}
 nav button{flex:1 1 23%;min-width:0;font-weight:600;color:var(--mute);border-radius:0;border:0;border-bottom:3px solid transparent;min-height:46px;padding:8px 4px}
+nav:has(button:nth-child(9)) button{flex-basis:19%;overflow-wrap:anywhere}
 nav button[aria-pressed=true]{color:var(--blue);border-bottom-color:currentColor}
 main,aside{overflow-y:auto;overscroll-behavior:contain;padding:19px 24px 24px;min-height:0}
 section,aside,fieldset,.stack{display:grid;gap:15px;grid-template-columns:minmax(0,1fr);align-items:start}
@@ -135,6 +136,7 @@ details[open] summary{margin-bottom:12px}
 dialog{border-radius:16px;max-height:95dvh}
 header{padding:12px 14px;gap:7px}header h2{font-size:16px}header :is(svg,img){object-fit:contain;width:38px;height:40px}header small{font-size:11px}
 nav{padding:0 6px}nav button{font-size:12px;flex-basis:25%;padding-inline:1px;overflow-wrap:anywhere}
+nav:has(button:nth-child(9)) button{flex-basis:33%;min-height:38px}
 main,aside{padding:15px}section,aside,fieldset{gap:13px}
 .facts{gap:10px}.summary{gap:5px;padding:12px}.summary b{font-size:14px}.cols{grid-template-columns:minmax(0,1fr)}
 .event{flex-wrap:wrap;gap:6px}.event time{font-size:11px;max-width:84px}

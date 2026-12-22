@@ -1,5 +1,6 @@
 import { localize } from "./locale.js";
-import { updateBindings } from "./bindings.js";
+import { showBindings, zhaMembership } from "./bindings.js";
+import { showJoining } from "./join.js";
 import { updateCenter } from "./firmware.js";
 // Sidebar inventory. Reuse the existing cards so filtering never discards drafts.
 import { catalog, families } from "./catalog.js";
@@ -38,6 +39,12 @@ main>[data-filtered]{display:none!important}
 .stats button[data-kind=online]{--dot:#26ae87}.stats button[data-kind=offline]{--dot:#98a5b5}.stats button[data-kind=low]{--dot:#e79b32}.stats button[data-kind=issues]{--dot:#e67561}
 .inventory details{font-size:14px}.inventory summary{cursor:pointer;color:var(--primary);padding:6px 0;font-weight:600}.inventory .firmware-device{display:flex;flex-wrap:wrap;justify-content:space-between;text-align:start;gap:6px;width:100%;margin-top:5px;overflow-wrap:anywhere}
 .inventory small{color:var(--dim);line-height:1.5;overflow-wrap:anywhere}
+.inventory [hidden]{display:none!important}
+.join-controls{display:flex;flex-wrap:wrap;gap:9px;padding:10px 0;align-items:center}
+.join-controls select{flex:1 1 240px}.join-controls small{flex-basis:100%}
+.join-controls small:empty{display:none}.join-controls [role=alert]{color:var(--error-color,#b3261e)}
+.join-controls #join-start{background:var(--primary);color:var(--text-primary-color,#fff);border-color:transparent}
+.join-controls button:disabled{opacity:.55;cursor:default}
 @container(max-width:810px){.stats{grid-template-columns:repeat(3,1fr)}.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}.filters button{grid-column:1/-1}.stats button{padding:10px}.stats b{font-size:20px}.stats button:before{bottom:16px;right:10px}.stats,.filters{gap:6px}}
 @container(max-width:380px){.stats span{font-size:12px}.stats button{padding:9px 7px}.stats button:before{display:none}}
 `;
@@ -91,6 +98,59 @@ export function summarize(h, d) {
   };
 }
 
+// Both ZHA panels are independent of the card scope. Refresh membership in
+// place, but close and discard pending work when the user or connection changes.
+function zhaPanel(list, id, label, show) {
+  const block = document.createElement("details");
+  block.id = id;
+  const summary = document.createElement("summary");
+  block.append(summary);
+  block.ontoggle = () => {
+    block.replaceChildren(summary);
+    if (block.open && !block.hidden) show(list, block);
+  };
+  let previous, membership, left;
+  block.update = () => {
+    const h = list._hass;
+    const devices = zhaMembership(h);
+    summary.textContent = localize(h, ...label);
+    block.hidden =
+      !h.user?.is_admin ||
+      !!list._preview ||
+      !!list.suspended ||
+      !h.connection ||
+      h.connection.connected === false ||
+      !devices;
+    if (
+      block.hidden ||
+      previous?.connection !== h.connection ||
+      previous?.user?.id !== h.user?.id
+    ) {
+      block.open = false;
+      delete block.dataset.node;
+      if (block.childElementCount > 1) block.replaceChildren(summary);
+    } else if (block.open) {
+      if (
+        membership !== devices ||
+        left !== list.left ||
+        previous.language !== h.language
+      ) {
+        block.ontoggle();
+      } else if (previous.devices !== h.devices) {
+        const view = block.querySelector("sonoff-toolkit-bindings");
+        if (view?.devices) {
+          view.h = h;
+          view.render();
+        }
+      }
+    }
+    membership = devices;
+    left = list.left;
+    previous = h;
+  };
+  return block;
+}
+
 /** Mount once per sidebar. Favorites are local to this browser and HA account. */
 export function inventory(list) {
   const root = list.shadowRoot,
@@ -102,10 +162,19 @@ export function inventory(list) {
   list.grid.before(box);
   const ota = document.createElement("details");
   ota.id = "firmware-center";
-  const bindings = document.createElement("details");
-  bindings.id = "binding-center";
-  bindings.append(document.createElement("summary"));
-  box.append(ota, bindings);
+  const bindings = zhaPanel(
+    list,
+    "binding-center",
+    ["Zigbee 绑定总览", "Zigbee bindings"],
+    showBindings,
+  );
+  const joining = zhaPanel(
+    list,
+    "join-center",
+    ["ZHA 设备入网", "ZHA pairing"],
+    showJoining,
+  );
+  box.append(ota, bindings, joining);
   const get = (q) => box.querySelector(q),
     room = get("#room"),
     category = get("#category"),
@@ -156,10 +225,15 @@ export function inventory(list) {
           failed = true;
         }
     }
-    box.hidden = !list.cards.size;
     updateCenter(list, ota);
-    updateBindings(list, bindings);
-    if (box.hidden) return;
+    bindings.update();
+    joining.update();
+    box.hidden = !list.cards.size && bindings.hidden && joining.hidden;
+    for (const control of box.querySelectorAll(
+      ":scope > .stats, :scope > .filters, :scope > small",
+    ))
+      control.hidden = !list.cards.size;
+    if (!list.cards.size) return;
     if (locale !== (h.language || navigator.language)) {
       locale = h.language || navigator.language;
       search.placeholder = t(

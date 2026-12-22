@@ -104,9 +104,9 @@ export function endpointName(ep, t) {
 }
 
 const snapshots = new WeakMap();
-// Bound UI waits only. A timeout does not cancel a service on the device, so
-// the caller must not infer a failed operation or retry a command automatically.
-export async function awaitResponse(request) {
+/** Bound UI waits in milliseconds. A timeout does not cancel a service on the
+ * device, so never infer a failed operation or retry a command automatically. */
+export async function awaitResponse(request, timeoutMs = 15000) {
   let timeout;
   try {
     return await Promise.race([
@@ -115,7 +115,7 @@ export async function awaitResponse(request) {
         timeout = setTimeout(
           () =>
             reject(new DOMException("HA response timed out", "TimeoutError")),
-          15000,
+          timeoutMs,
         );
       }),
     ]);

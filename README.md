@@ -59,6 +59,11 @@ The blue arrow shows a direct on/off binding. The green arrow shows a single bin
 
 - **Start from a switch.** On its card, choose **Binding → Read device**, filter by **Outgoing** and open **Map**. Select a device or line to inspect endpoints and clusters. **List** keeps the same filters.
 - **Start from a light.** Switches store their own binding tables. Wake battery-powered switches and choose **Zigbee bindings → Read network**. On the light’s card, select **Binding → Incoming**. Results may be incomplete if some switches did not respond.
+- **Manage a pair.** Open **⋮ → Binding** on either device. Switch between **Map** and **List**, then use **Manage pair** on a direct link or choose a compatible device. **Bind** and **Unbind** apply to all matching clusters. Toolkit reads the source table again after the request.
+
+The last complete table for each source stays in memory across page refreshes and Toolkit reloads. A failed read keeps the previous result and its timestamp. Read again after a ZHA restart or after the source leaves and rejoins.
+
+For pairing, open **Toolkit for SONOFF → ZHA pairing** and select the coordinator or a router. Choose **Permit join for 180 s** or **Stop joining**. Routers also offer both actions under **⋮ → Maintain**.
 
 <!-- ha-marketplace:exclude-start -->
 

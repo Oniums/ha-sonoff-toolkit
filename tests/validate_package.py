@@ -93,7 +93,7 @@ def verify(files: dict[str, bytes], expected: str) -> None:
                         f"missing module {name} -> {link}")
     for path in ["__init__.py", "config_flow.py", "membership.py", "attribute_validation.py",
                  "dashboard.py", "const.py", "services.yaml", "inching.py", "www/inching.js",
-                 "bindings.py", "www/bindings.js", "www/removal.js",
+                 "bindings.py", "www/bindings.js", "www/join.js", "www/removal.js",
                  "quirks/augment.py", "quirks/sensors.py", "quirks/switches.py", "quirks/metering.py",
                  "quirks/__init__.py", "quirks/snzb09p.py",
                  "quirks/snzb06p24.py", "www/dashboard.js", "www/scenes.js", "manifest.json",

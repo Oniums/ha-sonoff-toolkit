@@ -258,6 +258,7 @@ test("admin management is on demand, device-scoped, localized and mobile friendl
   await matter.locator("#manage").click();
   assert.equal(await matter.locator("#tab-clusters").count(), 0);
   assert.equal(await matter.locator("#tab-network").count(), 0);
+  assert.equal(await matter.locator("#tab-bindings").count(), 0);
   await matter.locator("#tab-maintenance").click();
   assert.equal(await matter.locator("#permit").count(), 0);
   assert.equal(await matter.locator("#delete").innerText(), "Remove device");
@@ -414,7 +415,7 @@ test("viewing another neighbor never retargets maintenance, removal requires exa
   }
   assert.deepEqual(await writes(p), [
     { type: "zha/devices/reconfigure", ieee: target },
-    ["zha", "permit", { ieee: target, duration: 60 }],
+    ["zha", "permit", { ieee: target, duration: 180 }],
   ]);
   assert.ok(await p.evaluate(() => window.stopped));
   await d.locator("#delete").click();
@@ -609,6 +610,7 @@ test("Matter removal stays in HA and end devices cannot open a pairing window", 
   await siren.locator("#tab-maintenance").click();
   await siren.locator("#delete").waitFor();
   assert.equal(await siren.locator("#permit").count(), 0);
+  assert.equal(await siren.locator("#stop-permit").count(), 0);
   await siren.locator("#close").click();
   const c = p.locator("sonoff-toolkit-snzt03p-card");
   await c.locator("#manage").click();
@@ -1164,4 +1166,210 @@ test("cluster reads and confirmed writes recover from lost replies without repea
   assert.match(await d.locator("#notice").textContent(), /未确认/);
   assert.ok(await d.locator("#write").isEnabled());
   assert.equal((await writes(p)).length, 1);
+});
+
+test("device menu scopes the map, list and confirmed ZHA binding actions to either end of a pair", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(async () => {
+    const ws = h.callWS;
+    const [here, other, unrelated, hub] = await ws({ type: "zha/devices" });
+    const table = (source, ...targets) => ({
+      time: 1770000000,
+      rows: targets.map((target) => ({
+        source: source.ieee,
+        target: target.ieee,
+        source_ep: 1,
+        target_ep: 2,
+        cluster: 6,
+        label: "On/Off",
+      })),
+    });
+    const cache = {
+      [here.ieee]: table(here, hub),
+      [other.ieee]: table(other, here, unrelated),
+    };
+    refresh({
+      callWS: async (q) => {
+        if (q.type === "zha/groups") return [];
+        if (q.type === "sonoff_toolkit/bindings") {
+          calls.push(q);
+          return q.ieee ? cache[q.ieee] : cache;
+        }
+        if (q.type === "zha/devices/bindable")
+          return q.ieee === here.ieee ? [other, hub] : [here, unrelated, hub];
+        if (["zha/devices/bind", "zha/devices/unbind"].includes(q.type)) {
+          writes.push(q);
+          cache[q.source_ieee] = q.type.endsWith("/unbind")
+            ? table(other, unrelated)
+            : table(other, here, unrelated);
+          return;
+        }
+        return ws(q);
+      },
+    });
+  });
+  const d = await open(p);
+  await d.locator("#tab-bindings").click();
+  const view = d.locator("sonoff-toolkit-bindings");
+  await view.locator(".vertex.anchor").waitFor();
+  assert.equal(await view.locator(".wire").count(), 2);
+  assert.equal(await view.locator(".coordinator").count(), 1);
+  await view.locator('button[slot="actions"]').click();
+  assert.ok(await d.locator("#source").evaluate((el) => el.matches(":focus")));
+  assert.equal(await d.locator("#source").inputValue(), target);
+  assert.equal(await d.locator("#target option").count(), 2);
+  assert.deepEqual(
+    await p.evaluate(() =>
+      calls.filter((q) => q.type === "sonoff_toolkit/bindings" && q.ieee),
+    ),
+    [],
+  );
+  await view.locator("#list-mode").click();
+  await view.locator("select").selectOption("in");
+  assert.equal(await view.locator("article").count(), 1);
+  await view.locator("article button").click();
+  const other = "00:11:22:33:44:55:12:01";
+  assert.equal(await d.locator("#source").inputValue(), other);
+  assert.equal(await d.locator("#target").inputValue(), target);
+  assert.equal(await d.locator("#target option").count(), 2);
+  await d.locator("#unbind").click();
+  await d.locator("#back").click();
+  assert.deepEqual(await writes(p), []);
+  for (const action of ["unbind", "bind"]) {
+    await d.locator("#" + action).click();
+    await d.locator("#confirm").click();
+    assert.equal(
+      await view.locator("article").count(),
+      action === "bind" ? 1 : 0,
+    );
+    assert.match(
+      await d.locator("#feedback[role=status]").textContent(),
+      /已重读/,
+    );
+  }
+  assert.deepEqual(
+    await writes(p),
+    ["unbind", "bind"].map((action) => ({
+      type: "zha/devices/" + action,
+      source_ieee: other,
+      target_ieee: target,
+    })),
+  );
+  assert.deepEqual(
+    await p.evaluate(() =>
+      calls
+        .filter((q) => q.type === "sonoff_toolkit/bindings" && q.ieee)
+        .map((q) => q.ieee),
+    ),
+    [other, other],
+  );
+  await p.setViewportSize({ width: 320, height: 690 });
+  assert.ok(
+    await d.first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await d.locator("#unbind").click();
+  await p.evaluate(() => refresh({ user: { id: "admin", is_admin: false } }));
+  assert.equal(await p.locator("dialog[open]").count(), 0);
+  assert.equal((await writes(p)).length, 2);
+});
+
+test("ZHA pairing selects only coordinator and routers, verifies identity and sends addressed stop", async (t) => {
+  const p = await demo(t);
+  const panel = p.locator("#join-center");
+  await panel.locator("summary").click();
+  const picker = panel.locator("#join-node");
+  const hub = "00:11:22:33:44:55:12:03";
+  assert.equal(await picker.inputValue(), hub);
+  assert.equal(
+    await panel.locator("#join-start").innerText(),
+    "允许入网 180 秒",
+  );
+  assert.equal(await picker.locator("option").count(), 3);
+  await p.evaluate(() => {
+    window.confirm = () => false;
+  });
+  await panel.locator("#join-start").click();
+  assert.deepEqual(await writes(p), []);
+  await p.evaluate(() => {
+    window.confirm = () => true;
+  });
+  for (const node of [hub, target]) {
+    await picker.selectOption(node);
+    await panel.locator("#join-start").click();
+    if (node === target) {
+      await p.evaluate(() =>
+        refresh({
+          devices: {
+            ...h.devices,
+            joined: {
+              id: "joined",
+              identifiers: [["zha", "00:11:22:33:44:55:aa:bb"]],
+            },
+          },
+        }),
+      );
+      assert.equal(await picker.inputValue(), target);
+    }
+    await panel.locator("#join-stop").click();
+  }
+  assert.deepEqual(
+    await writes(p),
+    [hub, target].flatMap((ieee) =>
+      [180, 0].map((duration) => ["zha", "permit", { ieee, duration }]),
+    ),
+  );
+  await p.evaluate(() => {
+    window.mismatch = true;
+  });
+  await panel.locator("#join-start").click();
+  await panel.locator("[role=alert]").waitFor();
+  assert.equal((await writes(p)).length, 4);
+  await p.evaluate(() => {
+    window.mismatch = false;
+  });
+  const d = await open(p);
+  await d.locator("#tab-maintenance").click();
+  await d.locator("#stop-permit").click();
+  await d.locator("#confirm-action").click();
+  assert.deepEqual((await writes(p)).at(-1), [
+    "zha",
+    "permit",
+    { ieee: target, duration: 0 },
+  ]);
+  await d.locator("#close").click();
+  await p.evaluate(() => refresh({ user: { id: "guest", is_admin: false } }));
+  assert.equal(await panel.isVisible(), false);
+});
+
+test("coordinator pairing works with no visible cards and cancels on session loss", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const ws = h.callWS;
+    window.confirm = () => true;
+    refresh({
+      devices: { node3: h.devices.node3 },
+      language: "en",
+      callWS: (q) =>
+        q.type === "zha/device"
+          ? new Promise((resolve) => {
+              window.resumeCheck = async () => resolve(await ws(q));
+            })
+          : ws(q),
+    });
+  });
+  const panel = p.locator("#join-center");
+  await panel.locator("summary").click();
+  await panel.locator("#join-node").waitFor();
+  assert.equal(await panel.locator("option").count(), 1);
+  assert.equal(
+    await panel.locator("#join-start").innerText(),
+    "Permit join for 180 s",
+  );
+  await panel.locator("#join-start").click();
+  await p.evaluate(async () => {
+    refresh({ user: { id: "other", is_admin: true } });
+    await resumeCheck();
+  });
+  assert.deepEqual(await writes(p), []);
+  assert.equal(await panel.locator("#join-node").count(), 0);
 });

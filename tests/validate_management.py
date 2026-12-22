@@ -93,7 +93,8 @@ def validate() -> None:
             probatio.Schema(spec)(dict(data, id=1, type=name))
         print(name, "OK")
     for key, data in [
-        ("permit", dict(device, duration=60)),
+        ("permit", dict(device, duration=180)),
+        ("permit", dict(device, duration=0)),
         ("ieee_based_service", device),
         (
             "set_zigbee_cluster_attribute",

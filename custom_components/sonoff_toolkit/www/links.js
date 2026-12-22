@@ -1,6 +1,6 @@
 import { awaitResponse, ensureProfiles } from "./zigbee.js";
 import { generic } from "./catalog.js";
-import "./bindings.js";
+import { zhaMembership } from "./bindings.js";
 import { localize } from "./locale.js";
 import { diagnosis } from "./diagnostics.js";
 import { automationTarget } from "./controls.js";
@@ -21,6 +21,9 @@ const style = `
 .trace-box,.trace-list,.trace-box>div{display:grid;gap:9px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}.trace-box{padding-block:12px;border-top:1px solid var(--line)}.trace-step{border-inline-start:3px solid var(--accent);padding-inline-start:9px}.trace-step time{display:block;color:var(--muted);font-size:12px}.trace-step b{color:var(--error-color,#b34);font-size:13px}
 :host{display:block;min-width:0;border-top:1px solid var(--line);padding-top:12px;--accent:var(--blue)}
 :host([hidden]),[hidden]{display:none!important}
+:host([device-bindings]){border:0;padding:0}
+:host([device-bindings]) nav{display:none}
+:host([device-bindings]) section{margin-top:0}
 *{box-sizing:border-box}
 nav,.actions{display:flex;gap:8px}.actions{flex-wrap:wrap}nav:lang(en) #automation{flex:1.35}nav button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
 nav button{flex:1;min-width:0;white-space:normal;padding-inline:4px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:550;color:var(--accent);border-color:transparent}
@@ -97,15 +100,19 @@ class Links extends HTMLElement {
   }
   update(h, d, left) {
     const allowed = h.user?.is_admin && d && h.connection?.connected !== false;
+    const binding = this.mode === "binding";
     const reset =
-      (this.mode === "binding" &&
-        (this.left !== left || this.h?.devices !== h.devices)) ||
-      this.device !== d ||
+      (binding
+        ? this.left !== left ||
+          this.device?.id !== d?.id ||
+          zhaMembership(this.h) !== zhaMembership(h)
+        : this.device !== d) ||
       this.h?.language !== h.language ||
       this.h?.connection !== h.connection ||
       this.h?.user?.id !== h.user?.id ||
       (this.hidden && allowed) ||
       !allowed;
+    const registryChanged = this.h?.devices !== h.devices;
     this.h = h;
     this.left = left;
     this.device = d;
@@ -119,6 +126,13 @@ class Links extends HTMLElement {
         : this.t("推荐场景", "Scenes");
       this.$("#automation span").textContent = this.t("自动化", "Automation");
       this.$("#binding span").textContent = this.t("设备绑定", "Binding");
+      if (allowed && this.hasAttribute("device-bindings")) this.open("binding");
+    } else if (binding && registryChanged) {
+      const view = this.$("sonoff-toolkit-bindings");
+      if (view?.devices) {
+        view.h = h;
+        view.render();
+      }
     }
   }
   t(zh, en) {
@@ -244,9 +258,21 @@ class Links extends HTMLElement {
   }
   async binding() {
     const run = this.run;
+    const scoped = this.hasAttribute("device-bindings");
+    const focus = ieee(this.device).toLowerCase();
     this.box.innerHTML = `<sonoff-toolkit-bindings></sonoff-toolkit-bindings>
  <b>${this.t("配置直绑", "Manage direct binding")}</b>
- <small>${this.t("Zigbee 直绑由设备执行。仅列出 ZHA 返回的兼容目标，排除协调器。", "Direct Zigbee control. Only compatible targets are shown. The coordinator is excluded.")}</small>
+ <small>${
+   scoped
+     ? this.t(
+         "默认由本机控制。选其他控制设备时，本机作为被控端。",
+         "This device is the source by default. Choose another source to control this device.",
+       )
+     : this.t(
+         "Zigbee 直绑由设备执行。仅列出 ZHA 返回的兼容目标，排除协调器。",
+         "Direct Zigbee control. Only compatible targets are shown. The coordinator is excluded.",
+       )
+ }</small>
  <fieldset><label>${this.t("控制设备", "Source")}<select id="source"></select></label>
  <label>${this.t("被控设备", "Target")}<select id="target"></select></label>
  <div class="actions"><button class="primary" id="bind">${this.t("绑定", "Bind")}</button><button id="unbind" class="danger">${this.t("解绑", "Unbind")}</button></div></fieldset>
@@ -280,6 +306,19 @@ class Links extends HTMLElement {
       const rows = await awaitResponse(this.h.callWS({ type: "zha/devices" }));
       if (!this.valid(run)) return;
       const view = this.$("sonoff-toolkit-bindings");
+      view.toggleAttribute("map-first", scoped);
+      if (scoped) {
+        const configure = document.createElement("button");
+        configure.textContent = this.t("配置直绑", "Manage direct binding");
+        configure.slot = "actions";
+        configure.className = "primary";
+        configure.onclick = () => {
+          const form = this.$("fieldset");
+          form.scrollIntoView({ block: "center" });
+          source.focus({ preventScroll: true });
+        };
+        view.append(configure);
+      }
       view.start(
         this.h,
         () => this.valid(run),
@@ -293,7 +332,7 @@ class Links extends HTMLElement {
         devices.find((row) => row.device_reg_id === this.device.id)?.ieee || "";
       let query = 0;
       target.onchange = toggle;
-      source.onchange = async () => {
+      const loadTargets = async (preferred) => {
         const seq = ++query;
         choices(target, []);
         toggle();
@@ -321,6 +360,9 @@ class Links extends HTMLElement {
             (row) =>
               usable(row) &&
               row.ieee !== source.value &&
+              (!scoped ||
+                source.value.toLowerCase() === focus ||
+                row.ieee.toLowerCase() === focus) &&
               devices.some((d) => d.ieee === row.ieee),
           );
           choices(
@@ -328,6 +370,17 @@ class Links extends HTMLElement {
             pairs(targets),
             this.t("选择被控设备", "Choose target"),
           );
+          const selected = targets.find(
+            (row) => row.ieee.toLowerCase() === preferred,
+          );
+          if (selected) target.value = selected.ieee;
+          else if (
+            scoped &&
+            source.value.toLowerCase() !== focus &&
+            targets.length
+          )
+            target.value = targets[0].ieee;
+          toggle();
           info.textContent = targets.length
             ? this.t(
                 "兼容列表不代表已绑定。",
@@ -341,16 +394,35 @@ class Links extends HTMLElement {
           if (this.run === run && query === seq) this.error(err);
         }
       };
-      source.onchange();
+      source.onchange = () => loadTargets();
+      loadTargets();
+      view.selectPair = (a, b) => {
+        if (!this.valid(run) || this.$("fieldset").disabled) return;
+        source.value =
+          devices.find((row) => row.ieee.toLowerCase() === a)?.ieee || "";
+        loadTargets(b);
+        source.scrollIntoView({ block: "center" });
+        source.focus({ preventScroll: true });
+      };
       for (const op of ["bind", "unbind"]) {
         const button = this.$(`#${op}`);
         button.onclick = () => {
           const a = source.value,
             b = target.value;
-          if (!a || !b || a === b) return;
+          if (
+            !a ||
+            !b ||
+            a === b ||
+            (scoped && ![a.toLowerCase(), b.toLowerCase()].includes(focus))
+          )
+            return;
           const title = button.textContent;
           this.review(
-            `${title} · ${source.selectedOptions[0].text} → ${target.selectedOptions[0].text}`,
+            `${title} · ${source.selectedOptions[0].text} → ${target.selectedOptions[0].text}\n` +
+              this.t(
+                "操作会影响两台设备间所有匹配的簇。",
+                "This affects all matching clusters between these devices.",
+              ),
             this.t("确认", "Confirm") + ` ${title}`,
             async () => {
               // Bindable lists describe compatible targets only. Re-read
@@ -390,13 +462,42 @@ class Links extends HTMLElement {
                   target_ieee: b,
                 }),
               );
-              if (this.run !== run) return;
-              this.$("#back").onclick();
-              view.scan([a.toLowerCase()]);
+              if (!this.valid(run)) return;
+              // ZHA can acknowledge the overall operation even if individual
+              // cluster requests failed. Report only what the source confirms.
               info.textContent = this.t(
-                `已发送${title}请求，请用设备验证结果。`,
-                `${title} request sent. Verify on the devices.`,
+                "请求已发送，正在核对控制设备的绑定表…",
+                "Request sent. Reading the source binding table…",
               );
+              const table = await view.scan([a.toLowerCase()]);
+              if (!this.valid(run)) return;
+              this.$("#back").onclick();
+              if (!table?.rows || table.error) {
+                info.setAttribute("role", "alert");
+                info.textContent = this.t(
+                  "结果未确认，请唤醒控制设备并重读绑定表。",
+                  "Unconfirmed. Wake the source and read its binding table again.",
+                );
+                return;
+              }
+              const linked = table.rows.some(
+                (r) =>
+                  r.source?.toLowerCase() === a.toLowerCase() &&
+                  r.target?.toLowerCase() === b.toLowerCase(),
+              );
+              info.setAttribute(
+                "role",
+                linked === (op === "bind") ? "status" : "alert",
+              );
+              info.textContent = linked
+                ? this.t(
+                    "已重读，表中有这两台设备的直绑记录。",
+                    "Read back a direct binding for this pair.",
+                  )
+                : this.t(
+                    "已重读，表中没有这两台设备的直绑记录。",
+                    "No direct binding for this pair in the new reading.",
+                  );
             },
           );
         };

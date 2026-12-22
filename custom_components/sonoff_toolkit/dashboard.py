@@ -2,6 +2,7 @@
 
 from functools import partial
 from pathlib import Path
+from weakref import WeakKeyDictionary
 
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
@@ -13,6 +14,10 @@ from .const import DOMAIN
 from .membership import async_track_departures
 
 PANEL = "sonoff-toolkit"
+
+# A Toolkit reload keeps the config entry and live ZHA devices. Weak keys
+# release both when either integration is removed or the gateway restarts.
+_saved_tables = WeakKeyDictionary()
 
 
 async def async_register_card(hass, entry):
@@ -30,12 +35,22 @@ async def async_register_card(hass, entry):
         hass.data[path] = True
 
     tables = BindingTables()
+    for device, snapshot in _saved_tables.pop(entry, {}).items():
+        if device.on_network:
+            tables.snapshots[str(device.ieee)] = (device, snapshot)
     await async_track_departures(hass, entry, on_leave=tables.forget)
     hass.data[BINDINGS] = tables
 
     def clear_bindings() -> None:
-        """Discard only this setup's in-memory tables on entry unload."""
+        """Detach completed readings so late replies cannot update a new setup."""
         if hass.data.get(BINDINGS) is tables:
+            _saved_tables[entry] = WeakKeyDictionary(
+                {
+                    owner: data
+                    for owner, data in tables.snapshots.values()
+                    if "rows" in data
+                }
+            )
             del hass.data[BINDINGS]
 
     entry.async_on_unload(clear_bindings)

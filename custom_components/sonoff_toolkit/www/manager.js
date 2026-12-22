@@ -18,6 +18,8 @@ import {
 import { el, button, field, title, muted, css } from "./management-ui.js";
 import { overview, activity, network } from "./device-info.js";
 import { clusters } from "./cluster-tools.js";
+import { routerJoining } from "./join.js";
+import "./links.js";
 const address = (d) => ieee(d)?.toLowerCase();
 const entry = (d) =>
   d?.config_entry_id ||
@@ -82,6 +84,7 @@ class Manager extends HTMLElement {
     };
     if (this.ieee)
       Object.assign(this.tabs, {
+        bindings: [t("绑定", "Binding"), deviceBindings],
         network: [t("网络", "Network"), network],
         health: [t("健康", "Health"), health],
         clusters: [t("集群", "Clusters"), clusters],
@@ -330,6 +333,16 @@ class Manager extends HTMLElement {
   }
 }
 
+// The dialog and the card footer share one form, permission checks and
+// verification path. Removing this tab also cancels the view's pending reads.
+function deviceBindings(m, run) {
+  const links = el("sonoff-toolkit-links");
+  links.setAttribute("device-bindings", "");
+  m.content.replaceChildren(links);
+  run.refresh = () => links.update(m.h, m.device, m.owner.left);
+  run.refresh();
+}
+
 async function download(m, run, btn) {
   const { t, configEntry, idAtOpen } = m;
   if (!configEntry) return;
@@ -396,27 +409,7 @@ async function maintenance(m, run) {
         );
       }),
     );
-    if (data.device_type?.toLowerCase() === "router") {
-      const permit = t("通过此设备添加", "Permit join");
-      const warning = t(
-        "通过这台路由器允许新设备加入 60 秒。仅在准备配对时开启，关闭面板不会提前结束。",
-        "Allow joining through this router for 60 seconds. Closing this panel does not stop the window.",
-      );
-      action("permit", permit, warning, (b) =>
-        m.review(run, permit, warning, async (current) => {
-          if (current.device_type?.toLowerCase() !== "router")
-            throw Error(t("设备类型已变更。", "Device type changed."));
-          await awaitResponse(
-            m.h.callService("zha", "permit", { ieee, duration: 60 }),
-          );
-          b.disabled = true;
-          return t(
-            "已请求允许加入 60 秒。请让新设备进入配对模式。",
-            "Requested a 60-second window. Put the new device into pairing mode.",
-          );
-        }),
-      );
-    }
+    routerJoining(m, run, data);
   }
   const diagnostics = action(
     "diagnostics",

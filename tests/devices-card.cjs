@@ -613,8 +613,9 @@ test("network binding reads require confirmation, skip offline devices and stop 
   await v.locator("#sources summary").click();
   assert.match(await v.locator("#sources").textContent(), /离线/);
   await p.evaluate(() => depart(["second"]));
-  await v.waitFor({ state: "detached" });
-  await block.locator(":scope > summary").click();
+  // Drop the departed source and keep the rest of the network visible.
+  assert.equal(await block.evaluate((el) => el.open), true);
+  await v.locator("#coverage").filter({ hasText: "/ 4" }).waitFor();
   await v.locator("#scan").click();
   await v.locator("#stop").waitFor({ state: "hidden" });
   assert.deepEqual(
@@ -684,6 +685,119 @@ async function mapData(p) {
   await v.locator("#graph .wire").first().waitFor();
   return v;
 }
+
+test("registry refresh keeps the scan open and reopening reuses the last complete ZHA table", async (t) => {
+  const p = await demo(t);
+  const v = await mapData(p);
+  const panel = p.locator("#binding-center");
+  await p.evaluate(() => {
+    window.confirm = () => true;
+    window.readTable = (id) =>
+      new Promise((resolve) => {
+        window.finish = () => {
+          const table = {
+            time: 1770000001,
+            rows: [
+              {
+                source: id,
+                source_ep: 1,
+                cluster: 8,
+                target: h.devices.coordinator.identifiers[0][1],
+                target_ep: 1,
+              },
+            ],
+          };
+          cache[id] = table;
+          resolve(table);
+        };
+      });
+  });
+  await v.locator("#scan").click();
+  await p.evaluate(() => {
+    const devices = structuredClone(h.devices);
+    devices.invalid.name = "Another non-Zigbee device";
+    refresh({ devices });
+  });
+  assert.equal(await v.locator("#stop").isVisible(), true);
+  await v.locator("#stop").click();
+  await p.evaluate(() => finish());
+  await v.locator("#stop").waitFor({ state: "hidden" });
+  await v.locator("#list-mode").click();
+  await v.locator("select").selectOption("coordinator");
+  assert.equal(await v.locator("article").count(), 2);
+  await panel.locator(":scope > summary").click();
+  await v.waitFor({ state: "detached" });
+  await panel.locator(":scope > summary").click();
+  await v.locator(".wire").first().waitFor();
+  await v.locator("#list-mode").click();
+  await v.locator("select").selectOption("coordinator");
+  assert.equal(await v.locator("article").count(), 2);
+  await p.evaluate(() => {
+    window.readTable = () => ({ error: "busy" });
+  });
+  await v.locator("#sources summary").click();
+  await v.locator("#sources button").first().click();
+  assert.equal(await v.locator("article").count(), 2);
+  assert.match(await v.locator("#results").textContent(), /上次结果/);
+  await p.evaluate(() => {
+    window.readTable = () => ({ rows: [], time: 1770000002 });
+  });
+  await v.locator("#sources button").first().click();
+  assert.equal(await v.locator("article").count(), 1);
+  assert.equal(
+    await p.evaluate(
+      () =>
+        calls.filter((q) => q.type === "sonoff_toolkit/bindings" && q.ieee)
+          .length,
+    ),
+    3,
+  );
+});
+
+test("an in-flight ZHA read follows the user into a newly opened binding view", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    window.confirm = () => true;
+    window.readTable = (id) =>
+      new Promise((resolve) => {
+        window.finish = () =>
+          resolve({
+            time: 1770000001,
+            rows: [
+              {
+                source: id,
+                source_ep: 1,
+                cluster: 6,
+                target: h.devices.coordinator.identifiers[0][1],
+                target_ep: 1,
+              },
+            ],
+          });
+      });
+  });
+  const panel = p.locator("#binding-center");
+  const toggle = panel.locator(":scope > summary");
+  await toggle.click();
+  await panel.locator("#scan").click();
+  await toggle.click();
+  await panel.locator("sonoff-toolkit-bindings").waitFor({ state: "detached" });
+  const card = p.locator(radar);
+  await card.locator("#binding").click();
+  await card.locator("#coverage").filter({ hasText: "/ 5" }).waitFor();
+  await p.evaluate(() => finish());
+  await card
+    .locator("#results article")
+    .filter({ hasText: "协调器" })
+    .waitFor();
+  assert.equal(
+    await p.evaluate(
+      () =>
+        calls.filter((q) => q.type === "sonoff_toolkit/bindings" && q.ieee)
+          .length,
+    ),
+    1,
+  );
+});
 
 test("binding graph uses the same photos as cards and keeps icons for unknown nodes", async (t) => {
   const p = await demo(t);

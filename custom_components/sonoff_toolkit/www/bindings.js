@@ -2,6 +2,7 @@
 import { deviceLabel, ieee } from "./identity.js";
 import { clusterColor } from "./binding-map.js";
 import { localize } from "./locale.js";
+import { awaitResponse } from "./zigbee.js";
 
 // Keep open card and sidebar views in sync within this HA session only.
 const views = new Set();
@@ -9,6 +10,21 @@ const command = "sonoff_toolkit/bindings";
 const hex = (n) => "0x" + n.toString(16).padStart(4, "0").toUpperCase();
 const key = (id) => id?.toLowerCase();
 const clean = (text) => String(text).toLowerCase().replaceAll(":", "");
+const registries = new WeakMap();
+
+/** Ignore metadata churn while a scan is running. Only a change of physical
+ * ZHA membership or identity invalidates device selections and confirmations. */
+export function zhaMembership(h) {
+  if (!h.devices) return "";
+  if (!registries.has(h.devices)) {
+    const ids = Object.values(h.devices)
+      .filter((d) => ieee(d) && !d.parent_device_id && !d.disabled_by)
+      .map((d) => [d.id, key(ieee(d)), d.config_entry_id].join("/"))
+      .sort();
+    registries.set(h.devices, ids.join("|"));
+  }
+  return registries.get(h.devices);
+}
 const node = (tag, text, cls) => {
   const item = document.createElement(tag);
   item.textContent = text;
@@ -30,7 +46,7 @@ const errors = {
 const css = `
 :host{display:block;min-width:0;--ink:var(--primary-text-color,#182639);--sub:var(--secondary-text-color,#596a7b);--line:var(--divider-color,#d7e2e9);--blue:var(--primary-color,#0284c7);--paper:var(--card-background-color,#fff);color:var(--ink);font-size:14px;container-type:inline-size}
 *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
-[hidden],:empty:not(input,progress,sonoff-toolkit-binding-map){display:none!important}
+[hidden],:empty:not(input,progress,slot,sonoff-toolkit-binding-map){display:none!important}
 .wrap{display:grid;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
 header,.bar,.metadata{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 header{justify-content:space-between}strong{font-weight:600}
@@ -59,7 +75,7 @@ class BindingView extends HTMLElement {
     <div class="wrap">
       <header><strong></strong><small id="coverage"></small></header>
       <small id="hint"></small>
-      <div class="bar"><button id="read"></button><button id="scan"></button><button id="stop" hidden></button></div>
+      <div class="bar"><button id="read"></button><button id="scan"></button><button id="stop" hidden></button><slot name="actions"></slot></div>
       <progress hidden></progress><small id="status" role="status"></small>
       <div class="bar"><div class="switch"><button id="map-mode" aria-controls="graph"></button><button id="list-mode" aria-controls="results"></button></div><input type="search"><select></select></div>
       <sonoff-toolkit-binding-map id="graph" hidden></sonoff-toolkit-binding-map>
@@ -114,7 +130,7 @@ class BindingView extends HTMLElement {
     const t = this.t;
     this.$("#map-mode").textContent = t("拓扑图", "Map");
     this.$("#list-mode").textContent = t("列表", "List");
-    this.setMode(!focusId);
+    this.setMode(!focusId || this.hasAttribute("map-first"));
     this.$("strong").textContent = t("绑定记录", "Binding records");
     this.$("#read").textContent = t("读取本机", "Read device");
     this.$("#read").hidden = !focusId;
@@ -157,9 +173,9 @@ class BindingView extends HTMLElement {
         );
     try {
       const [devices, groups, snapshots] = await Promise.all([
-        knownDevices || h.callWS({ type: "zha/devices" }),
-        h.callWS({ type: "zha/groups" }).catch(() => null),
-        h.callWS({ type: command }),
+        knownDevices || awaitResponse(h.callWS({ type: "zha/devices" })),
+        awaitResponse(h.callWS({ type: "zha/groups" })).catch(() => null),
+        awaitResponse(h.callWS({ type: command })),
       ]);
       if (!this.valid()) return;
       this.h = h;
@@ -179,7 +195,9 @@ class BindingView extends HTMLElement {
       this.sources = [...this.devices]
         .filter(([, d]) => !d.active_coordinator && d.nwk !== 0)
         .map(([id]) => id);
-      this.snapshots = { ...snapshots };
+      this.snapshots = Object.fromEntries(
+        Object.entries(snapshots || {}).map(([id, table]) => [key(id), table]),
+      );
       views.add(this);
       this.$("#status").textContent = "";
       this.render();
@@ -221,6 +239,8 @@ class BindingView extends HTMLElement {
           this.name(job.id),
         ].join(" · ");
   }
+  /** Read sources in sequence. A one-device read returns its snapshot for
+   * post-bind verification. Busy and cancelled scans yield no confirmation. */
   async scan(ids) {
     if (
       !this.valid() ||
@@ -238,12 +258,27 @@ class BindingView extends HTMLElement {
       this.progress();
       let response;
       try {
-        response = await this.h.callWS({ type: command, ieee: id });
-      } catch {
-        response = { ...this.snapshots[id], error: "failed" };
+        // The backend allows 18 seconds for all ZDO pages. Leave transport
+        // headroom before releasing the form on a lost WebSocket reply.
+        response = await awaitResponse(
+          this.h.callWS({ type: command, ieee: id }),
+          25000,
+        );
+      } catch (err) {
+        response = {
+          error: err?.name === "TimeoutError" ? "timeout" : "failed",
+        };
       }
-      if (!this.valid() || this.job !== job) return;
-      this.snapshots[id] = response || { error: "failed" };
+      // Closing a view stops scheduling reads. A complete reply can still
+      // arrive after another view has opened against the older server cache.
+      const active = this.valid() && this.job === job;
+      if (!active && (response?.error || !Array.isArray(response?.rows)))
+        return;
+      // A failed refresh is not evidence of an empty table. Only a complete
+      // result (including an explicit empty array) supersedes a prior reading.
+      this.snapshots[id] = Array.isArray(response?.rows)
+        ? response
+        : { ...this.snapshots[id], error: response?.error || "failed" };
       for (const other of views) {
         if (
           other === this ||
@@ -251,12 +286,15 @@ class BindingView extends HTMLElement {
           other.h.connection !== this.h.connection ||
           other.h.user?.id !== this.h.user?.id ||
           !other.sources.includes(id) ||
+          other.devices.get(id).device_reg_id !==
+            this.devices.get(id).device_reg_id ||
           this.snapshots[id].error === "busy"
         )
           continue;
         other.snapshots[id] = this.snapshots[id];
         other.render();
       }
+      if (!active) return;
       job.index++;
       if (job.index < ids.length && !job.stop) {
         job.id = ids[job.index];
@@ -268,6 +306,7 @@ class BindingView extends HTMLElement {
     this.job = null;
     this.stopped = !!job.stop;
     this.render();
+    if (ids.length === 1) return this.snapshots[ids[0]];
   }
   render() {
     if (!this.devices || !this.valid()) return;
@@ -277,7 +316,9 @@ class BindingView extends HTMLElement {
       records = new Map();
     const sources = this.$("#sources>div");
     sources.replaceChildren();
-    let complete = 0;
+    let complete = 0,
+      cached = 0,
+      lastRead = 0;
     for (const id of this.sources) {
       const s = this.snapshots[id],
         raw = this.devices.get(id);
@@ -285,7 +326,11 @@ class BindingView extends HTMLElement {
       const time = s?.time
         ? new Date(s.time * 1000).toLocaleString(this.h.language)
         : "";
-      if (s?.rows && !error) complete++;
+      if (s?.rows) {
+        lastRead = Math.max(lastRead, s.time || 0);
+        if (error) cached++;
+        else complete++;
+      }
       const unit = node("div", "", "unit"),
         body = node("div", this.name(id), "end");
       const label = error
@@ -348,8 +393,16 @@ class BindingView extends HTMLElement {
     }
     this.$("#sources summary").textContent =
       t("各设备读取状态", "Source status") + " · " + this.sources.length;
-    this.$("#coverage").textContent =
-      t("已读取 ", "Read ") + complete + " / " + this.sources.length;
+    this.$("#coverage").textContent = [
+      t("已读取 ", "Read ") + (complete + cached) + " / " + this.sources.length,
+      cached && t("上次结果", "Previous result") + " " + cached,
+      lastRead &&
+        t("最近读取", "Last read") +
+          " " +
+          new Date(lastRead * 1000).toLocaleString(this.h.language),
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const status = this.$("#status");
     if (!this.job) {
       const own = this.snapshots[focus];
@@ -462,6 +515,19 @@ class BindingView extends HTMLElement {
       if (members) article.append(node("small", members));
       if (flags.length)
         article.append(node("small", flags.join(" · "), "warn"));
+      if (
+        this.selectPair &&
+        !coordinator &&
+        !unknown &&
+        target &&
+        source !== target &&
+        this.sources.includes(source) &&
+        (source === focus || target === focus)
+      ) {
+        const edit = node("button", t("管理这对设备", "Manage pair"));
+        edit.onclick = () => this.selectPair(source, target);
+        article.append(edit);
+      }
       results.append(article);
     }
     if (!visible.length)
@@ -484,38 +550,15 @@ class BindingView extends HTMLElement {
 }
 customElements.define("sonoff-toolkit-bindings", BindingView);
 
-export function updateBindings(list, block) {
-  const h = list._hass;
-  const enabled =
-    h.user?.is_admin &&
-    !list._preview &&
-    !list.suspended &&
-    h.connection?.connected !== false &&
-    [...list.cards.keys()].some((id) => ieee(h.devices[id]));
-  const context = [h.connection, h.user?.id, h.language, h.devices, list.left];
-  const changed = block.context?.some((v, i) => v !== context[i]);
-  block.hidden = !enabled;
-  if (!enabled || changed) {
-    block.open = false;
-    block.querySelector("sonoff-toolkit-bindings")?.remove();
-  }
-  block.context = context;
-  block.querySelector("summary").textContent = localize(
-    h,
-    "Zigbee 绑定总览",
-    "Zigbee bindings",
+/** Start from HA's cache. Only an explicit read can send a ZDO command. */
+export function showBindings(list, block) {
+  const view = document.createElement("sonoff-toolkit-bindings");
+  block.append(view);
+  view.start(
+    list._hass,
+    () => block.open && !block.hidden && list.isConnected,
+    null,
+    null,
+    list.left,
   );
-  block.ontoggle = () => {
-    block.querySelector("sonoff-toolkit-bindings")?.remove();
-    if (!block.open || block.hidden) return;
-    const view = document.createElement("sonoff-toolkit-bindings");
-    block.append(view);
-    view.start(
-      list._hass,
-      () => block.open && !block.hidden && list.isConnected,
-      null,
-      null,
-      list.left,
-    );
-  };
 }

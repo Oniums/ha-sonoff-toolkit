@@ -91,9 +91,11 @@ git diff --check
 
 ### Reading ZHA bindings
 
-The admin-only `sonoff_toolkit/bindings` WebSocket command returns in-memory snapshots without an IEEE argument. With an IEEE it reads that source via `Mgmt_Bind_req`, validates each page and replaces only complete tables. Temporary unavailability preserves the last complete rows and timestamp. A confirmed leave invalidates the source snapshot and any read in flight, even if ZHA reuses the same object on rejoin. Records on other sources remain intact. A coordinator cannot be queried as a source. Reloading Toolkit clears the cache and replacing a ZHA device invalidates its snapshot.
+The admin-only `sonoff_toolkit/bindings` WebSocket command returns in-memory snapshots without an IEEE argument. With an IEEE it reads that source via `Mgmt_Bind_req`, validates each page and replaces only complete tables. Temporary unavailability preserves the last complete rows and timestamp. A confirmed leave invalidates the source snapshot and any read in flight, even if ZHA reuses the same object on rejoin. Records on other sources remain intact. A coordinator cannot be queried as a source. [Dashboard setup](../custom_components/sonoff_toolkit/dashboard.py) keeps completed readings across Toolkit reloads using weak references to the config entry and ZHA devices. A replacement device or gateway starts with a fresh cache.
 
 The card and sidebar use the same [viewer](../custom_components/sonoff_toolkit/www/bindings.js). Incoming routes are derived from actual source records and currently known ZHA group members. The compatibility query is only for the bind/unbind form. The browser sequences confirmed network reads, skips offline devices and stops scheduling work on close. [Table tests](../tests/test_bindings.py) use Zigpy wire types. [Card tests](../tests/devices-card.cjs) cover direction filters, group members, incomplete coverage, cancellation and administrator access.
+
+The management tab scopes direct binding to pairs involving the current device. ZHA applies the operation to all matching clusters and can acknowledge a request with partial failures. The card checks the source table again and reports whether the pair appears. [Pairing controls](../custom_components/sonoff_toolkit/www/join.js) recheck the node's role and identity before calling `zha.permit` with an explicit IEEE and duration of 180 or 0 seconds. The displayed end time is an estimate.
 
 ### Release checks
 

@@ -266,7 +266,9 @@ test("HA entity controls stay attached to the selected device and transport", as
   assert.match(await c.locator("dialog").innerText(), /Zigbee2MQTT/);
   assert.equal(
     await c
-      .locator("#tab-maintenance,#tab-clusters,#tab-backup,#tab-network")
+      .locator(
+        "#tab-maintenance,#tab-clusters,#tab-backup,#tab-network,#tab-bindings",
+      )
       .count(),
     0,
   );

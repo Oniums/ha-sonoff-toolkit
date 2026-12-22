@@ -45,6 +45,11 @@ async def exercise(directory: str, *, restart: bool) -> None:
     test_id = "a" * 32
     gateway = EventBase()
     gateway.devices = {}
+    # Use a weak-referenceable source, like ZHA's live ZigbeeDevice.
+    source = EventBase()
+    source.ieee = "cached"
+    source.on_network = True
+    snapshot = {"rows": [{"cluster": 6}], "time": 1770000000}
     gateway.application_controller = SimpleNamespace(devices={})
     zha = SimpleNamespace(domain="zha", state=config_entries.ConfigEntryState.LOADED,
                           entry_id="fake-zha")
@@ -79,6 +84,17 @@ async def exercise(directory: str, *, restart: bool) -> None:
                 assert hass.http.async_register_static_paths.await_count == 1
                 assert hass.data[websocket_api.DOMAIN][CHANNEL] is command
                 assert hass.data[websocket_api.DOMAIN][BINDINGS] is binding_command
+                tables = hass.data[BINDINGS]
+                gateway.devices[source.ieee] = source
+                if cycle == 0:
+                    assert tables.current(gateway) == {}
+                    tables.snapshots[source.ieee] = (source, snapshot)
+                else:
+                    assert tables.current(gateway) == {source.ieee: snapshot}
+                    # A new gateway's device with the same address cannot inherit it.
+                    gateway.devices[source.ieee] = EventBase()
+                    assert tables.current(gateway) == {}
+                gateway.devices.clear()
                 assert len(gateway._listeners[ZHA_GW_MSG_DEVICE_LEFT]) == 1
                 assert len(gateway._listeners[ZHA_GW_MSG_DEVICE_JOINED]) == 1
                 refresh = startup.call_args.args[1]
