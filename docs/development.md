@@ -95,7 +95,9 @@ The admin-only `sonoff_toolkit/bindings` WebSocket command returns in-memory sna
 
 The card and sidebar use the same [viewer](../custom_components/sonoff_toolkit/www/bindings.js). Incoming routes are derived from actual source records and currently known ZHA group members. The compatibility query is only for the bind/unbind form. The browser sequences confirmed network reads, skips offline devices and stops scheduling work on close. [Table tests](../tests/test_bindings.py) use Zigpy wire types. [Card tests](../tests/devices-card.cjs) cover direction filters, group members, incomplete coverage, cancellation and administrator access.
 
-The management tab scopes direct binding to pairs involving the current device. ZHA applies the operation to all matching clusters and can acknowledge a request with partial failures. The card checks the source table again and reports whether the pair appears. [Pairing controls](../custom_components/sonoff_toolkit/www/join.js) recheck the node's role and identity before calling `zha.permit` with an explicit IEEE and duration of 180 or 0 seconds. The displayed end time is an estimate.
+The management tab scopes direct binding to pairs involving the current device. ZHA applies the operation to all matching clusters and can acknowledge a request with partial failures. The card checks the source table again and reports whether the pair appears. An individual read allows one zigpy retry per page within the same 18-second deadline. Only **Read network** sets `batch: true` to skip retries. Each request still targets exactly one IEEE.
+
+[Pairing controls](../custom_components/sonoff_toolkit/www/join.js) recheck the node's role and identity before calling `zha.permit` with an explicit IEEE and duration of 180 or 0 seconds. [Pairing progress](../custom_components/sonoff_toolkit/www/pairing-progress.js) compares ZHA registry snapshots by physical address within the same administrator connection. The timer starts from the request time and becomes visible on service success. It estimates the window and issues no radio commands. A registry addition cannot establish which node accepted the join.
 
 ### Release checks
 

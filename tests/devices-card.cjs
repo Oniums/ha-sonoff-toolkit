@@ -558,6 +558,65 @@ test("binding viewer uses complete records, distinguishes directions, groups and
   assert.deepEqual(await p.evaluate(() => writes), []);
 });
 
+test("single-source feedback distinguishes a failed read, cached data and an empty local table from network coverage", async (t) => {
+  const p = await demo(t);
+  await p.evaluate(() => {
+    const source = h.devices.radar.identifiers[0][1];
+    window.cache = {
+      [source]: {
+        time: 1770000000,
+        rows: [
+          {
+            source,
+            source_ep: 1,
+            target: h.devices.coordinator.identifiers[0][1],
+            target_ep: 1,
+            cluster: 6,
+          },
+        ],
+      },
+    };
+    window.readTable = () => ({ error: "delivery" });
+  });
+  const card = p.locator(radar);
+  await card.locator("#binding").click();
+  const v = card.locator("sonoff-toolkit-bindings");
+  const status = v.locator("#status");
+  await v.locator("#read").click();
+  assert.match(await status.innerText(), /本机.*送达.*上次/);
+  assert.doesNotMatch(await status.innerText(), /部分来源|反向绑定/);
+  assert.equal(await v.locator("article").count(), 1);
+  await p.evaluate(() => {
+    window.readTable = () => ({ rows: [], time: 1770000015 });
+  });
+  await v.locator("#read").click();
+  assert.match(await status.innerText(), /本机.*0 条/);
+  assert.doesNotMatch(await status.innerText(), /失败|未读全|反向绑定/);
+  assert.equal(await v.locator("article").count(), 0);
+  await v.locator("select").selectOption("in");
+  assert.match(await v.locator("#coverage-note").innerText(), /反向绑定/);
+  await v.locator("select").selectOption("out");
+  assert.equal(await v.locator("#coverage-note").isVisible(), false);
+  assert.deepEqual(
+    await p.evaluate(() =>
+      calls.filter((q) => q.type === "sonoff_toolkit/bindings" && q.ieee),
+    ),
+    Array(2).fill({
+      type: "sonoff_toolkit/bindings",
+      ieee: "00:11:22:33:10:ab:cd:ef",
+    }),
+  );
+  const block = p.locator("#binding-center");
+  await block.locator(":scope > summary").click();
+  await block.locator("#sources summary").click();
+  await block
+    .locator("#sources .unit")
+    .filter({ hasText: "remote" })
+    .locator("button")
+    .click();
+  assert.match(await block.locator("#status").innerText(), /remote.*0 条/);
+});
+
 test("network binding reads require confirmation, skip offline devices and stop after the active request", async (t) => {
   const p = await demo(t);
   await p.evaluate(() => {
@@ -608,6 +667,18 @@ test("network binding reads require confirmation, skip offline devices and stop 
     ),
   );
   assert.deepEqual(await p.evaluate(() => radio().slice(1)), addresses);
+  assert.equal(
+    await p.evaluate(() =>
+      calls
+        .filter((q) => q.type === "sonoff_toolkit/bindings" && q.ieee)
+        .every((q) => q.batch === true),
+    ),
+    true,
+  );
+  assert.match(
+    await v.locator("#status").innerText(),
+    /本次全网读取.*成功 4 台/,
+  );
   assert.match(await v.locator("#coverage").textContent(), /4 \/ 5/);
   assert.match(await other.locator("#coverage").textContent(), /4 \/ 5/);
   await v.locator("#sources summary").click();

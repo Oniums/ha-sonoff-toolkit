@@ -9,8 +9,11 @@ import pytest
 
 pytest.importorskip("homeassistant")
 from homeassistant.exceptions import Unauthorized
+from zigpy import types as t
+from zigpy.device import ZigbeeDevice
+from zigpy.exceptions import DeliveryError, ParsingError
 from zigpy.types import EUI64
-from zigpy.zdo.types import Binding, MultiAddress, Status
+from zigpy.zdo.types import Binding, MultiAddress, Status, ZDOCmd
 
 from custom_components.sonoff_toolkit import bindings
 
@@ -70,6 +73,36 @@ async def test_page_offsets_endpoint_group_and_duplicates():
     ]
 
 
+async def test_one_source_retries_delivery_through_zigpy_without_scanning():
+    """Only the controller transport is synthetic. Zigpy routes the actual ZDO reply."""
+    app = Mock()
+    app._packet_priority_var.get.return_value = t.PacketPriority.NORMAL
+    source = device()
+    source.device = ZigbeeDevice(app, SOURCE, 0x1234)
+    attempts = []
+
+    async def deliver(**kw):
+        assert kw["device"] is source.device and kw["cluster"] == ZDOCmd.Mgmt_Bind_req
+        assert kw["data"] == bytes([kw["sequence"], 0])
+        attempts.append(kw["force_route_discovery"])
+        if not kw["force_route_discovery"]:
+            raise DeliveryError("no acknowledgement")
+        data = bytes([kw["sequence"], 0, 1, 0, 1]) + record().serialize()
+        source.device.packet_received(t.ZigbeePacket(
+            profile_id=0, cluster_id=ZDOCmd.Mgmt_Bind_rsp, src_ep=0, dst_ep=0,
+            data=t.SerializableBytes(data),
+        ))
+
+    app.request = deliver
+    store = bindings.BindingTables()
+    result = await store.refresh(source)
+    assert attempts == [False, True]
+    assert result["rows"][0]["target"] == str(TARGET)
+    attempts.clear()
+    assert await store.refresh(source, batch=True) == {**result, "error": "delivery"}
+    assert attempts == [False]
+
+
 @pytest.mark.parametrize(
     ("last", "error"),
     [
@@ -80,6 +113,9 @@ async def test_page_offsets_endpoint_group_and_duplicates():
         ([OK, 2], "invalid"),
         ([Status.NOT_SUPPORTED], "unsupported"),
         ([Status.NOT_PERMITTED], "rejected"),
+        ([Status.TIMEOUT], "timeout"),
+        (DeliveryError("no acknowledgement"), "delivery"),
+        (ParsingError(), "invalid"),
         (TimeoutError(), "timeout"),
         (OSError(), "failed"),
     ],
@@ -126,7 +162,8 @@ async def test_departure_during_read_discards_old_and_late_tables():
     assert await store.refresh(source) == {**original, "error": "offline"}
     source.available = True
 
-    async def leave_and_rejoin(_device):
+    async def leave_and_rejoin(_device, *, retries):
+        assert retries == 1
         store.forget(source.ieee)
         assert not store.current(gateway)
         return original["rows"]
@@ -147,9 +184,10 @@ async def test_admin_cache_only_and_stale_gateway():
     command = bindings.websocket_bindings
     cache = command._ws_schema({"id": 1, "type": bindings.BINDINGS})
     read = command._ws_schema({"id": 2, "type": bindings.BINDINGS, "ieee": str(SOURCE)})
+    batch = command._ws_schema({**read, "ieee": str(SOURCE), "batch": True})
     conn = Mock()
     conn.user.is_admin = False
-    for msg in (cache, read):
+    for msg in (cache, read, batch):
         with pytest.raises(Unauthorized):
             command(hass, conn, msg)
     conn.user.is_admin = True

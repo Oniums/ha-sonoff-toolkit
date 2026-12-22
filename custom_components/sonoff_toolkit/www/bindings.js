@@ -36,12 +36,28 @@ const errors = {
   unsupported: ["设备不支持查询", "Read not supported"],
   rejected: ["设备拒绝读取", "Read rejected"],
   timeout: ["超时，请唤醒设备后重试", "Timed out. Wake the device and retry."],
+  delivery: [
+    "请求未确认送达。请唤醒电池设备，或检查设备的网络连接后重试。",
+    "Delivery unconfirmed. Wake the device or check its connection and retry.",
+  ],
+  invalid: [
+    "无法解析设备返回的绑定表。",
+    "Could not decode the binding table.",
+  ],
+  unavailable: [
+    "ZHA 设备已变更或不可用，请重新打开。",
+    "ZHA device changed or unavailable. Reopen this view.",
+  ],
+  unauthorized: ["需要管理员权限。", "Administrator access required."],
   busy: [
     "有其他读取任务，请稍后重试",
     "Another read is running. Retry shortly.",
   ],
   incomplete: ["分页不完整，请重试", "Incomplete table. Retry."],
-  failed: ["读取失败", "Read failed"],
+  failed: [
+    "读取失败，请检查 ZHA 连接后重试。",
+    "Read failed. Check the ZHA connection and retry.",
+  ],
 };
 const css = `
 :host{display:block;min-width:0;--ink:var(--primary-text-color,#182639);--sub:var(--secondary-text-color,#596a7b);--line:var(--divider-color,#d7e2e9);--blue:var(--primary-color,#0284c7);--paper:var(--card-background-color,#fff);color:var(--ink);font-size:14px;container-type:inline-size}
@@ -65,6 +81,8 @@ article{border:1px solid var(--line);border-radius:11px;display:grid;gap:7px;pad
 .end{display:grid;gap:2px;line-height:1.4}.arrow{color:var(--blue);font-size:19px}.metadata{justify-content:space-between}
 .chip{border-radius:6px;padding:3px 7px;font-weight:600;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,var(--paper))}
 .warn{color:var(--warning-color,#a65a00)}.unit{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#status:not(:empty){border-inline-start:3px solid var(--blue);padding:7px 10px;background:color-mix(in srgb,var(--blue) 7%,var(--paper));color:var(--ink);font-size:13px}
+#status.warn{border-color:var(--warning-color,#a65a00)}.unit button{flex:none}
 @container(max-width:480px){.route{grid-template-columns:1fr;gap:4px}.arrow{display:none}.end+.arrow+.end:before{content:"↓";color:var(--blue)}.wrap{padding:10px}.bar button{flex:auto}}
 `;
 
@@ -78,6 +96,7 @@ class BindingView extends HTMLElement {
       <div class="bar"><button id="read"></button><button id="scan"></button><button id="stop" hidden></button><slot name="actions"></slot></div>
       <progress hidden></progress><small id="status" role="status"></small>
       <div class="bar"><div class="switch"><button id="map-mode" aria-controls="graph"></button><button id="list-mode" aria-controls="results"></button></div><input type="search"><select></select></div>
+      <small id="coverage-note"></small>
       <sonoff-toolkit-binding-map id="graph" hidden></sonoff-toolkit-binding-map>
       <div id="results"></div><details id="sources"><summary></summary><div></div></details>
     </div>`;
@@ -108,7 +127,7 @@ class BindingView extends HTMLElement {
           ),
         )
       )
-        this.scan(targets);
+        this.scan(targets, true);
     };
   }
   setMode(graph) {
@@ -126,6 +145,7 @@ class BindingView extends HTMLElement {
     const session = (this.session = {});
     this.valid = () => this.session === session && this.isConnected && valid();
     this.focusId = key(focusId);
+    this.lastSource = this.focusId;
     this.t = (zh, en) => localize(h, zh, en);
     const t = this.t;
     this.$("#map-mode").textContent = t("拓扑图", "Map");
@@ -134,6 +154,7 @@ class BindingView extends HTMLElement {
     this.$("strong").textContent = t("绑定记录", "Binding records");
     this.$("#read").textContent = t("读取本机", "Read device");
     this.$("#read").hidden = !focusId;
+    if (!focusId) this.$("#status").after(this.$("#sources"));
     this.$("#scan").textContent = t("读取全网", "Read network");
     this.$("#read").disabled = this.$("#scan").disabled = true;
     this.$("#stop").textContent = t("停止", "Stop");
@@ -231,6 +252,7 @@ class BindingView extends HTMLElement {
     meter.max = job.total;
     meter.value = job.index;
     this.$("#stop").disabled = !!job.stop;
+    this.$("#status").classList.remove("warn");
     this.$("#status").textContent = job.stop
       ? this.t("本次读取结束后停止", "Stopping after this read")
       : [
@@ -239,9 +261,10 @@ class BindingView extends HTMLElement {
           this.name(job.id),
         ].join(" · ");
   }
-  /** Read sources in sequence. A one-device read returns its snapshot for
+  /** Read sources in sequence. Only explicit network scans set batch, even
+   * with one online source. An individual read returns its snapshot for
    * post-bind verification. Busy and cancelled scans yield no confirmation. */
-  async scan(ids) {
+  async scan(ids, batch = false) {
     if (
       !this.valid() ||
       this.job ||
@@ -249,7 +272,12 @@ class BindingView extends HTMLElement {
       !ids.every((id) => this.sources?.includes(id))
     )
       return;
-    const job = (this.job = { total: ids.length, index: 0, id: ids[0] });
+    const job = (this.job = {
+      total: ids.length,
+      index: 0,
+      id: ids[0],
+      failed: 0,
+    });
     for (const b of this.shadowRoot.querySelectorAll("#sources button"))
       b.disabled = true;
     for (const id of ids) {
@@ -260,13 +288,17 @@ class BindingView extends HTMLElement {
       try {
         // The backend allows 18 seconds for all ZDO pages. Leave transport
         // headroom before releasing the form on a lost WebSocket reply.
-        response = await awaitResponse(
-          this.h.callWS({ type: command, ieee: id }),
-          25000,
-        );
+        const request = { type: command, ieee: id };
+        if (batch) request.batch = true;
+        response = await awaitResponse(this.h.callWS(request), 25000);
       } catch (err) {
         response = {
-          error: err?.name === "TimeoutError" ? "timeout" : "failed",
+          error:
+            err?.name === "TimeoutError"
+              ? "timeout"
+              : ["unavailable", "unauthorized"].includes(err?.code)
+                ? err.code
+                : "failed",
         };
       }
       // Closing a view stops scheduling reads. A complete reply can still
@@ -295,6 +327,7 @@ class BindingView extends HTMLElement {
         other.render();
       }
       if (!active) return;
+      if (this.snapshots[id].error) job.failed++;
       job.index++;
       if (job.index < ids.length && !job.stop) {
         job.id = ids[job.index];
@@ -305,6 +338,8 @@ class BindingView extends HTMLElement {
     if (!this.valid() || this.job !== job) return;
     this.job = null;
     this.stopped = !!job.stop;
+    this.lastSource = batch ? null : ids[0];
+    this.batchResult = batch ? job : null;
     this.render();
     if (ids.length === 1) return this.snapshots[ids[0]];
   }
@@ -336,7 +371,7 @@ class BindingView extends HTMLElement {
       const label = error
         ? t(...(errors[error] || errors.failed))
         : s?.rows
-          ? t(s.rows.length + " 条", s.rows.length + " records")
+          ? t("{n} 条", "Records: {n}").replace("{n}", s.rows.length)
           : t("未读取", "Not read");
       body.append(
         node(
@@ -392,9 +427,18 @@ class BindingView extends HTMLElement {
       }
     }
     this.$("#sources summary").textContent =
-      t("各设备读取状态", "Source status") + " · " + this.sources.length;
+      t("各设备读取状态", "Source status") +
+      " · " +
+      t("单独读取", "Read individually") +
+      " (" +
+      this.sources.length +
+      ")";
     this.$("#coverage").textContent = [
-      t("已读取 ", "Read ") + (complete + cached) + " / " + this.sources.length,
+      t("全网已读取", "Network coverage") +
+        " " +
+        (complete + cached) +
+        " / " +
+        this.sources.length,
       cached && t("上次结果", "Previous result") + " " + cached,
       lastRead &&
         t("最近读取", "Last read") +
@@ -403,36 +447,76 @@ class BindingView extends HTMLElement {
     ]
       .filter(Boolean)
       .join(" · ");
+    const mode = this.$("select").value,
+      query = clean(this.$("input").value.trim());
+    const notes = [];
+    // Unread peers affect incoming links only. A single-device read is
+    // complete even if no other source has ever been queried.
+    if (
+      focus &&
+      mode === "in" &&
+      this.sources.some(
+        (id) =>
+          id !== focus &&
+          (!this.snapshots[id]?.rows ||
+            this.snapshots[id].error ||
+            this.devices.get(id).available === false),
+      )
+    )
+      notes.push(
+        t(
+          "反向绑定保存在其他设备上。请单独读取对应的控制设备，或读取全网。",
+          "Incoming links are stored on other devices. Read the relevant source or the network.",
+        ),
+      );
+    if (this.groupError && mode !== "out")
+      notes.push(t("无法核对群组成员。", "Group membership unavailable."));
+    this.$("#coverage-note").textContent = notes.join(" ");
     const status = this.$("#status");
     if (!this.job) {
-      const own = this.snapshots[focus];
+      const id = this.lastSource;
+      const own = this.snapshots[id];
       const hints = [];
-      if (own?.error) hints.push(t(...(errors[own.error] || errors.failed)));
-      else if (focus && own?.rows)
+      const batch = this.batchResult;
+      status.classList.toggle("warn", !!(own?.error || batch?.failed));
+      if (batch) {
         hints.push(
-          t("本机绑定表", "Local table") +
-            " · " +
-            own.rows.length +
-            " · " +
-            new Date(own.time * 1000).toLocaleString(this.h.language),
-        );
-      if (complete < this.sources.length)
-        hints.push(
-          t(
-            "部分来源未读全，反向绑定可能不完整。",
-            "Some sources remain unread. Incoming links may be incomplete.",
+          t("本次全网读取", "Network scan"),
+          t("成功 {n} 台", "Successful {n}").replace(
+            "{n}",
+            batch.index - batch.failed,
           ),
         );
-      if (this.groupError)
-        hints.push(t("无法核对群组成员。", "Group membership unavailable."));
+        if (batch.failed)
+          hints.push(
+            t(
+              "失败 {n} 台，可单独重试",
+              "Failed {n}. Retry individually.",
+            ).replace("{n}", batch.failed),
+          );
+      }
+      if (own) {
+        hints.push(
+          id === focus ? t("本机绑定表", "Local table") : this.name(id),
+        );
+        if (own.error) hints.push(t(...(errors[own.error] || errors.failed)));
+        if (own.rows) {
+          if (own.error) hints.push(t("上次结果", "Previous result"));
+          hints.push(
+            t("{n} 条", "Records: {n}").replace("{n}", own.rows.length),
+          );
+          if (own.time)
+            hints.push(
+              new Date(own.time * 1000).toLocaleString(this.h.language),
+            );
+        }
+      }
       if (this.stopped)
         hints.unshift(
           t("已停止，保留已读结果。", "Stopped. Completed reads are retained."),
         );
-      status.textContent = hints.join(" ");
+      status.textContent = hints.join(" · ");
     }
-    const mode = this.$("select").value,
-      query = clean(this.$("input").value.trim());
     const results = this.$("#results");
     const visible = [];
     results.replaceChildren();

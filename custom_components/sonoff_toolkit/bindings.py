@@ -10,7 +10,7 @@ from homeassistant.components.zha.helpers import IEEE_SCHEMA, get_zha_gateway
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 import probatio
-from zigpy.exceptions import ZigbeeException
+from zigpy.exceptions import DeliveryError, ParsingError, ZigbeeException
 from zigpy.zcl import Cluster
 from zigpy.zdo.types import Binding, Status
 
@@ -47,23 +47,26 @@ def _binding(item: Binding) -> dict[str, Any]:
     return row
 
 
-async def read_table(device: Any) -> list[dict[str, Any]]:
+async def read_table(device: Any, *, retries: int = 0) -> list[dict[str, Any]]:
     """Read all pages for one source within TABLE_TIMEOUT seconds.
 
     Each response must advance the requested offset in a stable 8-bit table.
     Preserve duplicates for review. Cancellation or an incomplete response
-    discards the whole attempt, never a previously complete result.
+    discards the whole attempt, never a previously complete result. Zigpy can
+    rediscover the route on a retry without extending the total time budget.
     """
     rows = []
     total = None
     async with asyncio.timeout(TABLE_TIMEOUT):
         while total is None or len(rows) < total:
             response = await device.zdo.Mgmt_Bind_req(
-                len(rows), timeout=PAGE_TIMEOUT, retries=0
+                len(rows), timeout=PAGE_TIMEOUT, retries=retries
             )
             if not response or response[0] != Status.SUCCESS:
                 if response and response[0] == Status.NOT_SUPPORTED:
                     raise TableError("unsupported")
+                if response and response[0] == Status.TIMEOUT:
+                    raise TableError("timeout")
                 raise TableError("rejected")
             if len(response) != 4:
                 raise TableError("invalid")
@@ -106,8 +109,8 @@ class BindingTables:
                 del self.snapshots[key]
         return {key: snapshot for key, (_, snapshot) in self.snapshots.items()}
 
-    async def refresh(self, source: Any) -> dict:
-        """Serialize radio traffic and retain the last complete table on errors."""
+    async def refresh(self, source: Any, *, batch: bool = False) -> dict:
+        """Retain complete tables on failure. Limit retries to individual reads."""
         key = str(source.ieee)
         owner, previous = self.snapshots.get(key, (None, {}))
         result = dict(previous) if owner is source else {}
@@ -118,12 +121,16 @@ class BindingTables:
             try:
                 if not source.available or not source.on_network:
                     raise TableError("offline")
-                rows = await read_table(source.device)
+                rows = await read_table(source.device, retries=0 if batch else 1)
                 result = {"rows": rows, "time": int(time())}
             except TableError as err:
                 result["error"] = str(err)
             except TimeoutError:
                 result["error"] = "timeout"
+            except DeliveryError:
+                result["error"] = "delivery"
+            except ParsingError:
+                result["error"] = "invalid"
             except (ZigbeeException, ValueError, TypeError, AttributeError, OSError):
                 result["error"] = "failed"
             finally:
@@ -141,6 +148,7 @@ class BindingTables:
     {
         probatio.Required("type"): BINDINGS,
         probatio.Optional("ieee"): IEEE_SCHEMA,
+        probatio.Optional("batch"): bool,
     }
 )
 @websocket_api.async_response
@@ -159,7 +167,7 @@ async def websocket_bindings(
         source = gateway.get_device(msg["ieee"])
         if source is None or source.is_active_coordinator:
             raise ValueError
-        result = await store.refresh(source)
+        result = await store.refresh(source, batch=msg.get("batch", False))
         if (
             hass.data.get(BINDINGS) is not store
             or get_zha_gateway(hass) is not gateway

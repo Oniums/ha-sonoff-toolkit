@@ -3,6 +3,11 @@ import { uniqueId, ieee } from "./identity.js";
 import { localize } from "./locale.js";
 import { button, el, select } from "./management-ui.js";
 import { awaitResponse } from "./zigbee.js";
+import {
+  observePairing,
+  pairingProgress,
+  preparePairing,
+} from "./pairing-progress.js";
 
 const windowSeconds = 180;
 const pending = new WeakMap();
@@ -74,26 +79,24 @@ async function send(h, left, selected, current, duration, t) {
         "A request for this device is in progress.",
       ),
     );
+  const confirmWindow = preparePairing(h, address, duration);
   requests.add(address);
-  const end = new Date(Date.now() + duration * 1000);
   try {
     await awaitResponse(
       h.callService("zha", "permit", { ieee: address, duration }),
     );
+    confirmWindow();
   } finally {
     requests.delete(address);
   }
-  return duration
-    ? t("已请求允许入网，预计结束时间", "Join requested. Estimated end") +
-        " " +
-        end.toLocaleTimeString(h.language)
-    : t("已发送停止入网请求。", "Stop request sent.");
+  return duration ? "" : t("已发送停止入网请求。", "Stop request sent.");
 }
 
 /** Attach both actions to a router's maintenance page. Manager.review obtains
  * a fresh ZHA record after confirmation and checks that the card is still live. */
 export function routerJoining(m, run, row) {
   if (role(row) !== "router") return;
+  run.refresh = () => observePairing(m.h);
   const { t } = m;
   const actions = el("div", "actions");
   for (const duration of [windowSeconds, 0]) {
@@ -118,6 +121,7 @@ export function routerJoining(m, run, row) {
       el("h3", "", t("通过此路由器入网", "Join via this router")),
       actions,
     ),
+    pairingProgress(m.h, row.ieee, actions.firstElementChild),
   );
 }
 
@@ -188,6 +192,7 @@ export async function showJoining(list, block) {
     if (block.dataset.node) picker.value = block.dataset.node;
     picker.onchange = () => {
       block.dataset.node = picker.value;
+      progress.select(picker.value);
       status.textContent = "";
       for (const b of controls) b.disabled = !picker.value;
     };
@@ -237,13 +242,14 @@ export async function showJoining(list, block) {
         duration ? "join-start" : "join-stop",
       ),
     );
+    const progress = pairingProgress(list._hass, picker.value, controls[0]);
     picker.onchange();
     if (!picker.value)
       status.textContent = t(
         "请重新选择入网节点。",
         "Select a joining node again.",
       );
-    content.prepend(picker, ...controls);
+    content.prepend(picker, ...controls, progress);
   } catch (error) {
     failure(error);
   }

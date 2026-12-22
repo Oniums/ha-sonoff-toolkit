@@ -1,6 +1,11 @@
 import { localize } from "./locale.js";
 import { showBindings, zhaMembership } from "./bindings.js";
 import { showJoining } from "./join.js";
+import {
+  currentPairing,
+  observePairing,
+  pairingProgress,
+} from "./pairing-progress.js";
 import { updateCenter } from "./firmware.js";
 // Sidebar inventory. Reuse the existing cards so filtering never discards drafts.
 import { catalog, families } from "./catalog.js";
@@ -45,6 +50,7 @@ main>[data-filtered]{display:none!important}
 .join-controls small:empty{display:none}.join-controls [role=alert]{color:var(--error-color,#b3261e)}
 .join-controls #join-start{background:var(--primary);color:var(--text-primary-color,#fff);border-color:transparent}
 .join-controls button:disabled{opacity:.55;cursor:default}
+.pairing-badge{font-variant-numeric:tabular-nums}.inventory details[open] .pairing-badge{display:none}
 @container(max-width:810px){.stats{grid-template-columns:repeat(3,1fr)}.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}.filters button{grid-column:1/-1}.stats button{padding:10px}.stats b{font-size:20px}.stats button:before{bottom:16px;right:10px}.stats,.filters{gap:6px}}
 @container(max-width:380px){.stats span{font-size:12px}.stats button{padding:9px 7px}.stats button:before{display:none}}
 `;
@@ -104,16 +110,25 @@ function zhaPanel(list, id, label, show) {
   const block = document.createElement("details");
   block.id = id;
   const summary = document.createElement("summary");
+  const caption = document.createElement("span");
+  summary.append(caption);
   block.append(summary);
-  block.ontoggle = () => {
+  block.ontoggle = (event) => {
     block.replaceChildren(summary);
-    if (block.open && !block.hidden) show(list, block);
+    if (!block.open || block.hidden) return;
+    // Opening the countdown should reveal its node. A registry refresh
+    // calls this without an event and must not redirect the user's Stop.
+    if (event && id === "join-center") {
+      const active = currentPairing(list._hass);
+      if (active) block.dataset.node = active;
+    }
+    show(list, block);
   };
   let previous, membership, left;
   block.update = () => {
     const h = list._hass;
     const devices = zhaMembership(h);
-    summary.textContent = localize(h, ...label);
+    caption.textContent = localize(h, ...label);
     block.hidden =
       !h.user?.is_admin ||
       !!list._preview ||
@@ -128,6 +143,7 @@ function zhaPanel(list, id, label, show) {
     ) {
       block.open = false;
       delete block.dataset.node;
+      summary.replaceChildren(caption);
       if (block.childElementCount > 1) block.replaceChildren(summary);
     } else if (block.open) {
       if (
@@ -144,6 +160,12 @@ function zhaPanel(list, id, label, show) {
         }
       }
     }
+    if (
+      id === "join-center" &&
+      !block.hidden &&
+      (summary.childElementCount === 1 || previous?.language !== h.language)
+    )
+      summary.replaceChildren(caption, pairingProgress(h));
     membership = devices;
     left = list.left;
     previous = h;
@@ -226,6 +248,7 @@ export function inventory(list) {
         }
     }
     updateCenter(list, ota);
+    observePairing(h);
     bindings.update();
     joining.update();
     box.hidden = !list.cards.size && bindings.hidden && joining.hidden;

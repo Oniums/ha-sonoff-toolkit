@@ -1341,6 +1341,162 @@ test("ZHA pairing selects only coordinator and routers, verifies identity and se
   assert.equal(await panel.isVisible(), false);
 });
 
+test("pairing counts new physical ZHA devices once, keeps a live timer across views and freezes on stop", async (t) => {
+  const p = await demo(t);
+  await p.clock.install();
+  await p.evaluate(() => {
+    window.confirm = () => true;
+  });
+  const panel = p.locator("#join-center");
+  const summary = panel.locator("summary");
+  await summary.click();
+  await panel.locator("#join-node").selectOption(target);
+  await panel.locator("#join-start").click();
+  const progress = panel.locator(".pairing-progress");
+  assert.match(await progress.innerText(), /03:00|02:59/);
+  assert.match(await progress.innerText(), /本次新增.*0/);
+  await p.clock.fastForward(64000);
+  assert.match(await progress.innerText(), /01:5[56]/);
+  assert.equal(await panel.locator("#join-start").isVisible(), false);
+  await summary.click();
+  await p.evaluate(() => {
+    const device = (id, suffix, domain = "zha") => ({
+      id,
+      name: "Kitchen " + id,
+      identifiers: [[domain, "00:11:22:33:44:55:" + suffix]],
+    });
+    window.newNode = device;
+    refresh({
+      devices: {
+        ...h.devices,
+        node1: { ...h.devices.node1, name_by_user: "existing" },
+        light: device("light", "aa:bb"),
+        twin: device("twin", "AA:BB"),
+        other: device("other", "aa:cc", "matter"),
+        child: { ...device("child", "aa:dd"), parent_device_id: "light" },
+        group: {
+          ...device("group", "bb:dd"),
+          identifiers: [["zha", "group_1"]],
+        },
+      },
+    });
+  });
+  assert.match(await summary.innerText(), /01:5[56].*本次新增.*1/);
+  await summary.click();
+  await progress.waitFor();
+  assert.match(await progress.innerText(), /本次新增.*1/);
+  assert.equal(await progress.locator("li").count(), 1);
+  assert.match(await progress.innerText(), /Kitchen light/);
+  const dialog = await open(p);
+  await dialog.locator("#tab-maintenance").click();
+  const other = dialog.locator(".pairing-progress");
+  assert.match(await other.innerText(), /Kitchen light/);
+  await p.evaluate(() =>
+    refresh({ devices: { ...h.devices, plug: newNode("plug", "ba:bc") } }),
+  );
+  assert.equal(await other.locator("li").count(), 2);
+  await dialog.locator("#stop-permit").click();
+  await dialog.locator("#confirm-action").click();
+  await dialog.locator("#close").click();
+  await p.evaluate(() =>
+    refresh({ devices: { ...h.devices, late: newNode("late", "ba:bd") } }),
+  );
+  await progress.waitFor();
+  assert.match(await progress.innerText(), /已停止/);
+  assert.equal(await panel.locator("#join-start").isVisible(), true);
+  assert.equal(await progress.locator("li").count(), 2);
+  assert.deepEqual(
+    await writes(p),
+    [180, 0].map((duration) => ["zha", "permit", { ieee: target, duration }]),
+  );
+});
+
+test("a rejected permit never starts a window and expiry never sends a stop or counts late devices", async (t) => {
+  const p = await demo(t);
+  await p.clock.install();
+  await p.setViewportSize({ width: 320, height: 700 });
+  await p.evaluate(() => {
+    window.confirm = () => true;
+    window.reject = true;
+  });
+  const panel = p.locator("#join-center");
+  await panel.locator("summary").click();
+  await panel.locator("#join-start").click();
+  await panel.locator("[role=alert]").waitFor();
+  assert.equal(await panel.locator(".pairing-progress").isVisible(), false);
+  await p.evaluate(() => {
+    window.reject = false;
+  });
+  await panel.locator("#join-start").click();
+  await p.clock.fastForward(181000);
+  await p.evaluate(() =>
+    refresh({
+      devices: {
+        ...h.devices,
+        late: {
+          id: "late",
+          identifiers: [["zha", "00:11:22:33:44:55:cc:dd"]],
+        },
+      },
+    }),
+  );
+  const progress = panel.locator(".pairing-progress");
+  await progress.waitFor();
+  assert.match(await progress.innerText(), /已到期/);
+  assert.doesNotMatch(await progress.innerText(), /进入配对模式/);
+  assert.equal(await panel.locator("#join-start").isVisible(), true);
+  assert.equal(await progress.locator("li").count(), 0);
+  assert.ok(await panel.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+  assert.equal((await writes(p)).length, 1);
+  await p.evaluate(() => refresh({ user: { id: "second", is_admin: true } }));
+  await panel.locator("summary").click();
+  await panel.locator("#join-node").waitFor();
+  assert.equal(await progress.isVisible(), false);
+});
+
+test("router and sidebar share a countdown after navigation with no extra permits, including localized dark mode", async (t) => {
+  const p = await demo(t);
+  await p.clock.install();
+  const dialog = await open(p);
+  await dialog.locator("#tab-maintenance").click();
+  await dialog.locator("#permit").click();
+  await dialog.locator("#confirm-action").click();
+  await dialog.locator(".pairing-progress").waitFor();
+  await dialog.locator("#close").click();
+  await p.evaluate(() => {
+    panel.remove();
+    window.panel = document.createElement("sonoff-toolkit-panel");
+    document.body.append(panel);
+    document.body.style.cssText =
+      "--card-background-color:#172030;--primary-text-color:white;--primary-color:#75c9ff";
+    refresh({ language: "es-MX" });
+  });
+  await p.setViewportSize({ width: 320, height: 680 });
+  await p.clock.fastForward(78000);
+  const panel = p.locator("#join-center");
+  await panel.locator("summary").click();
+  const picker = panel.locator("#join-node");
+  const progress = panel.locator(".pairing-progress");
+  await progress.waitFor();
+  assert.equal(await picker.inputValue(), target);
+  assert.match(await progress.innerText(), /Tiempo restante estimado/);
+  assert.match(await progress.innerText(), /01:4[12]/);
+  assert.ok(await panel.evaluate((n) => n.scrollWidth <= n.clientWidth + 1));
+  await picker.selectOption("00:11:22:33:44:55:12:03");
+  assert.equal(await progress.isVisible(), false);
+  await panel.locator("summary").click();
+  await panel.locator("#join-node").waitFor({ state: "detached" });
+  await panel.locator("summary").click();
+  await progress.waitFor();
+  assert.equal(await picker.inputValue(), target);
+  await p.evaluate(() => refresh({ language: "fr" }));
+  await progress.waitFor();
+  assert.match(await progress.innerText(), /Estimated time left/);
+  assert.deepEqual(await writes(p), [
+    ["zha", "permit", { ieee: target, duration: 180 }],
+  ]);
+});
+
 test("coordinator pairing works with no visible cards and cancels on session loss", async (t) => {
   const p = await demo(t);
   await p.evaluate(() => {
